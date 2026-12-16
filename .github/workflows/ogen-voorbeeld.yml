@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Letters uit Adafruit GFX (BSD) en Pillow
         run: |
-          curl -sL https://raw.githubusercontent.com/adafruit/Adafruit-GFX-Library/master/glcdfont.c -o simulator/shim/glcdfont.c
+          curl -sL https://raw.githubusercontent.com/adafruit/Adafruit-GFX-Library/master/src/glcdfont.c -o simulator/shim/glcdfont.c
           pip install pillow
       - name: Compileren en draaien
         working-directory: simulator
