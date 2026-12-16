@@ -1,0 +1,26 @@
+# Alleen code; alles hieronder blijft ALTIJD lokaal.
+*
+!*/
+!.gitignore
+!README.md
+!LICENSE
+!.github/**
+!SAM_firmware_v2/**
+!SAM_firmware_v1_1/**
+!gereedschap/*.py
+!gereedschap/*.json
+!pc_brein/*.py
+!pc_brein/*.ps1
+!pc_brein/*.bat
+!pc_brein/LEESMIJ.md
+# geheimen en persoonlijke dingen: nooit
+pc_brein/gemini_sleutel.txt
+pc_brein/instellingen.json
+pc_brein/ai_kosten.json
+pc_brein/herinneringen.json
+pc_brein/edge_profiel_sam/
+pc_brein/vervallen/
+pc_brein/modellen/
+pc_brein/vosk-model-*/
+vervallen/
+**/__pycache__/

@@ -1,0 +1,96 @@
+# SAM pc-brein v2.0 (gratis, zonder AI)
+
+*16-12-2026. Gekozen door Marco: eerst gratis zonder AI, met de AI later erbij. Het praatrobotje gebruikt later hetzelfde brein.*
+
+## Wat het doet
+1. Het brein luistert via de **microfoon van SAM**. Firmware v2.0 stuurt het geluid via poort 81 naar de pc.
+2. Op de pc herkent het **"Hé Sam"** en een vaste lijst commando's, offline met Vosk (Nederlands). Er gaat niets naar internet.
+3. SAM laat zien wat hij doet:
+   - na "Hé Sam" kijkt hij *luisterend*;
+   - daarna *denkt* hij;
+   - en dan *praat* hij.
+4. Hij antwoordt met de Nederlandse Windows-stem **Microsoft Frank**. Zonder versterker komt het geluid uit de laptop. Met een werkende versterker komt het uit SAM zelf (`/api/speel`).
+
+## Commando's (na "Hé Sam", of in één adem: "Hé Sam, hoe laat is het")
+- hoe laat is het · welke dag is het
+- kijk naar links / rechts / omhoog / omlaag / naar mij
+- knik · schud · knipoog
+- ga slapen · word wakker
+- hoe gaat het · wie ben jij · ben je blij / boos / verdrietig
+- vertel een grap · andere ogen · dankjewel · stop
+
+Kernwoorden zijn genoeg: "kijk rechts" = "kijk naar rechts", "hoe laat" = "hoe laat is het". Kent SAM een zin niet, dan kijkt hij verward en zegt dat eerlijk. Daar komt later de AI (`antwoord_vrij()` in `sam_brein.py`). Een commando toevoegen doe je in de lijst `COMMANDO` bovenin.
+
+## Eenmalig installeren
+1. **Gedaan op 16-12.** Vosk bestaat niet voor ARM-Windows (Snapdragon). Daarom staat er een **tweede Python (x64)** in `%LOCALAPPDATA%\Programs\Python\Python312-x64`, met `vosk` en `sounddevice`. Die zit niet in PATH; je gewone Python blijft zoals hij was.
+2. **Gedaan op 16-12.** Het spraakmodel **vosk-model-small-nl-0.22** (± 40 MB) staat uitgepakt in deze map.
+3. Zet **SAM firmware v2.0** op SAM (via `/update`).
+
+## Starten
+- Dubbelklik op **Start SAM-brein.bat**.
+- Zonder SAM testen: dubbelklik **Test met laptop-microfoon.bat**.
+- Het IP-adres van SAM staat in `instellingen.json`. Dat bestand wordt bij de eerste start gemaakt.
+
+## Getest op 16-12 (03:44) met SAM v2.0
+- De microfoonstroom komt binnen op 16 kHz. Het ruwe signaal van SAM is wel erg zacht, met een gelijkspanning erop. Het brein filtert dat eruit en versterkt het 20× (`"versterking"` in `instellingen.json`).
+- Ik heb via de laptop-speaker afgespeeld: "Hé Sam, kijk naar links". SAM herkende het en draaide naar links. "Hé Sam, hoe laat is het" gaf: "Het is 3 uur 44".
+- Nog niet getest met een echte menselijke stem op een paar meter afstand. Is hij dan te doof, verhoog dan `versterking`. Reageert hij op ruis, verlaag die dan.
+
+## Nieuw op 16-12 (middag)
+- **Gezichten volgen** (`extra.py`, gratis en offline): het brein haalt ±6 camerabeelden per seconde op en zoekt een gezicht met YuNet (`modellen\`). Ziet het iemand, dan kijkt SAM die persoon aan (`/api/gezicht`, firmware v2.0) en wordt even blij. Zijn eigen rondkijken en het volgen van beweging pauzeren zolang hij een gezicht ziet.
+- **Groeten**: heeft hij je meer dan 30 minuten niet gezien, dan zegt hij "Goedemorgen!", "Hé, daar ben je weer!" en dergelijke.
+- **Nieuwe commando's**:
+  - timer: "zet een timer van vijf minuten", "timer dertig seconden", "hoe lang nog", "stop de timer";
+  - wekker: "wekker om zeven uur", "maak me wakker om half acht" (altijd 's ochtends), "zet de wekker uit";
+  - weer: "wat is het weer". Dit gebruikt open-meteo.com, gratis en zonder account. Zet je eigen plaats in `instellingen.json` (`breedtegraad`, `lengtegraad`); standaard is het midden van Nederland;
+  - "zing een liedje", "doe een dansje", "zie je mij";
+  - "open youtube", "open google", "open spotify", "open netflix", "open het nieuws", "open buienradar", "open de radio" (opent in je browser).
+- **AI (Gemini), optioneel**: zie `ai.py`. Alleen zinnen die SAM niet kent, gaan als geluid naar Gemini. Dat kost ongeveer $0,0005 per vraag, met een harde maandlimiet `ai_maandlimiet_usd` (standaard $2) in `instellingen.json`. De kosten staan in `ai_kosten.json`.
+  - **Aanzetten**: maak een Gemini API-sleutel aan op aistudio.google.com, met je eigen account. Maak in deze map het bestand `gemini_sleutel.txt` en zet daar alleen de sleutel in. Herstart het brein. Het venster toont dan "AI: aan".
+  - Zonder dat bestand blijft de AI uit en zegt SAM eerlijk dat hij het niet snapt.
+  - Getest 16-12 met Marco's gratis sleutel: vragen werken (2 tot 8 s); zoekopdrachten worden goed uitgeschreven ("Ed Sheeran", "kattenfilmpjes").
+- **Zoeken op YouTube**: zeg "Sam, zoek op YouTube". SAM vraagt "Wat moet ik zoeken?" en luistert dan één zin vrij. Die zoekopdracht opent hij in de browser.
+  - Gratis werkt dit met het kleine model. Gewone Nederlandse woorden gaan goed ("grappige honden", "recept voor pannenkoeken"), namen en Engels vaak niet ("Ed Sheeran" werd "het iran").
+  - Met de Gemini-sleutel schrijft Gemini de zoekopdracht uit. Dat kost ongeveer $0,0003 per keer.
+- **Afspelen op YouTube** (`youtube.py`):
+  - "Sam, speel op YouTube": SAM vraagt wat, en speelt meteen het eerste filmpje af.
+  - Na "zoek op YouTube" kun je zeggen "speel nummer twee" of "speel de derde".
+  - Werkt zonder account: het brein leest de gewone zoekpagina. Bouwt YouTube die pagina om, dan laat hij alleen de zoekresultaten zien.
+- **De AI kan ook dingen doen** (16-12): staat de sleutel erin, dan mag Gemini een actie kiezen. Bijvoorbeeld een filmpje afspelen ("speel Human Nature van Michael Jackson"), nummer N uit de zoekresultaten, een vast commando ("kun je even naar links kijken?") of een timer. Vaste commando's tellen alleen nog als bijna alle gehoorde woorden erbij passen; anders gaat de zin naar de AI.
+- **Reclame overslaan** (`overslaan.ps1`): na het starten van een filmpje kijkt het brein 2 minuten lang elke 1,5 s naar het scherm, met de tekstherkenning van Windows (offline). Ziet hij "Overslaan" of "Skip", dan klikt hij één keer en zet de muis terug. Zeg je "Sam, sla de reclame over", dan let hij nog 20 s op.
+  - Getest op een nagemaakt beeld; met een echte YouTube-reclame nog niet getest.
+  - De knop moet zichtbaar zijn op het hoofdscherm, en YouTube moet het actieve venster zijn (veiligheid: zo klikt hij nooit op "overslaan" in een ander programma).
+  - 16-12 hersteld: bij 200 % beeldschaal zag het script maar een kwart van het scherm. Het is nu DPI-bewust. Controleren kan met `overslaan.ps1 -Toon` (laat zien wat hij leest).
+- **Geluid en media op de pc**: "harder", "zachter", "veel harder", "geluid uit/aan", "pauze", "ga verder", "volgende filmpje". Dit gebruikt de gewone mediatoetsen van Windows, dus het werkt ook voor YouTube in de browser.
+- **Volgend nummer** (16-12): een filmpje start nu als een tijdelijke YouTube-afspeellijst (`watch_videos`) met de volgende 9 zoekresultaten erachter. "Volgend nummer" of "vorige nummer" gaat dus met de mediatoets in **hetzelfde tabblad** verder. Dezelfde opdracht binnen 60 s opent niet nog een keer. Daarvoor opende hij bij elke "volgende" hetzelfde filmpje in een nieuw venster.
+- **Volgende/vorige/pauze** (16-12, getest in Edge): de mediatoets van Windows deed niets in Edge. Nu zet het brein het YouTube-venster vooraan en drukt het Esc + YouTube-sneltoets: Shift+N = volgende, Shift+P = vorige, k = pauze. Esc is nodig, anders komt de toets in de adresbalk of het menu terecht. Gebruik geen Alt-truc om het venster vooraan te zetten: dat zet het Edge-menu aan.
+- **Eigen Edge-venster** (`edge_bediening.py`, 16-12): YouTube opent nu in één eigen Edge-venster, met een apart profiel in `edge_profiel_sam` en een debugpoort die alleen op 127.0.0.1 luistert. Het brein stuurt dat venster rechtstreeks aan:
+  - een nieuw filmpje komt in **hetzelfde tabblad** (er spelen nooit twee tegelijk);
+  - volgende, vorige en pauze gaan via de YouTube-speler zelf;
+  - de knop "Overslaan" wordt aangeklikt zodra hij in de pagina staat (elke seconde gecontroleerd), dus zonder schermlezen.
+  - Getest: nummer 2 in hetzelfde tabblad, volgende en vorige. Overslaan nog niet bij echte reclame.
+  - Lukt het eigen venster niet, dan valt het brein terug op de gewone browser, de toetsen en `overslaan.ps1`.
+  - Het profiel is apart: daar ben je niet ingelogd op YouTube. Een melding over cookies klik je zelf één keer weg.
+- **16-12, ronde 2:**
+  - **Volume** gaat nu rechtstreeks via Windows Core Audio (`volume.ps1`). De volumetoetsen deden niets. "Harder" is +10%, "veel harder" +20%; het nieuwe volume staat in het venster.
+  - **Overslaan:** een nagebootste `.click()` negeert YouTube, en de onzichtbare knop gaf steeds "overgeslagen". Nu klikt het brein alleen als er echt reclame loopt (`ad-showing`) en de knop zichtbaar is, met een echte muisklik via het debugprotocol (`Input.dispatchMouseEvent`). Nog niet getest bij echte reclame.
+
+## 16-12 avond: wat van StackChan en Xiaozhi is overgenomen (ideeën, eigen code)
+**Brein (werkt nu, getest met Gemini):**
+- **Meerdere acties in één zin** ("zet het volume op 30 procent en speel Adele"). `acties` is een lijst in het antwoord van de AI.
+- **"Sam, wat zie je?"**: foto van `/foto.jpg` gaat naar Gemini, en die beschrijft hem (`ai.kijk`).
+- **Opzoeken op internet**: Google-zoeken in Gemini voor actuele vragen (`ai.zoek_internet`).
+- **Herinneringen met tekst**: zetten, opnoemen, wissen. Bewaard in `herinneringen.json`, dus ook na een herstart.
+- **Kop naar een hoek** (AI kiest pan/kantel), **volume op een percentage**, **oogstijl met de stem**, **helderheid** (werkt pas met firmware 2.1).
+- **Toestand** gaat mee naar de AI: oogstijl, kopstand, wifi, pc-volume, welk YouTube-nummer speelt, timer, wekker, herinneringen. Zo kan hij antwoorden op "hoe heet dit nummer?" en "hoe lang nog?".
+- Gesprek onthouden: dat deed het al (laatste 6 regels).
+
+**Firmware 2.1 (geschreven, NOG NIET GECOMPILEERD):**
+- ademen (ogen licht op en neer);
+- plaatjes over de ogen (hart, boze ader, zweetdruppel, duizelig, blosjes), vanzelf bij liefdevol, boos, bezorgd, verward en verlegen, of via `/api/uitdrukking?v=hart&vms=3000`;
+- tijdens het praten kleine knikjes en daarna terug naar de oude stand;
+- kopje op bij luisteren (alleen als het brein "Sam" hoort, `&kop=1`);
+- snel opzij kijken en terug als vierde levensbeweging;
+- helderheid (`/api/instelling?helder=0..100`) en ademen aan/uit (`ademen=0/1`).
+- Versie 2.0 staat in `../vervallen/SAM_firmware_v2_0_backup_16-12`.
+- Compileren lukt nu niet: Windows Slim app-beheer blokkeert `arduino-cli.exe` in de tijdelijke map. Die beveiliging NIET uitzetten.

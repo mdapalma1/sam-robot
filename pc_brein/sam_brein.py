@@ -1,0 +1,695 @@
+r"""SAM pc-brein v2.0 (gratis, zonder AI, offline).
+
+Luistert via de microfoon van SAM (TCP-poort 81, ruwe PCM 16 kHz mono), herkent "Hé Sam" en een vaste
+lijst commando's met Vosk (Nederlands, offline), stuurt de ogen/kop van SAM via zijn http-API en
+antwoordt met een Nederlandse Windows-stem (Microsoft Frank). Zolang SAM geen werkende versterker
+heeft, klinkt het antwoord uit de laptop; daarna uit SAM zelf (/api/speel).
+
+Starten:  dubbelklik Start SAM-brein.bat
+          (gebruikt de x64-Python in %LOCALAPPDATA%\Programs\Python\Python312-x64: Vosk bestaat niet voor ARM)
+Testen zonder SAM:  python sam_brein.py --pc-mic   (luistert via de microfoon van de laptop)
+
+Later (gekozen 16-12-2026: eerst gratis): de AI-stap komt in antwoord_vrij(); de rest blijft zo.
+Gedeeld met het praatrobotje: alleen ROBOT_ADRES en de API-namen verschillen.
+"""
+import argparse
+import datetime
+import json
+import os
+import random
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.request
+import wave
+import winsound
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+INSTELLINGEN = os.path.join(HIER, "instellingen.json")
+STANDAARD = {"robot": "192.168.178.28", "model": "vosk-model-small-nl-0.22", "stem": "Microsoft Frank",
+             "versterking": 20, "breedtegraad": 52.1, "lengtegraad": 5.18}   # weer: standaard midden NL, zelf aanpassen   # de PDM-microfoon van SAM is zacht en heeft een gelijkspanning: filter + x20
+
+# ---------- woorden die Vosk mag horen (vaste grammatica = veel betrouwbaarder dan vrij herkennen) ----------
+WEKWOORDEN = ["hé sam", "hee sam", "hey sam", "hoi sam", "sam"]
+COMMANDO = {
+    # zin (precies zo in de grammatica): (actie, antwoord)
+    "hoe laat is het": ("tijd", None),
+    "welke dag is het": ("dag", None),
+    "kijk naar links": ("kijk:-35:0", "Ik kijk naar links."),
+    "kijk naar rechts": ("kijk:35:0", "Ik kijk naar rechts."),
+    "kijk omhoog": ("kijk:0:15", "Ik kijk omhoog."),
+    "kijk omlaag": ("kijk:0:-25", "Ik kijk omlaag."),
+    "kijk naar mij": ("kijk:0:0", "Ik kijk naar je."),
+    "ga slapen": ("slapen:1", "Welterusten."),
+    "word wakker": ("slapen:0", "Goedemorgen!"),
+    "hoe gaat het": ("uitdr:blij", ["Met mij gaat het goed. Mijn ogen knipperen nog.", "Prima! Ik heb net nog rondgekeken."]),
+    "wie ben jij": ("uitdr:enthousiast", "Ik ben Sam, een klein robotje."),
+    "ben je blij": ("uitdr:blij", "Ja, heel blij!"),
+    "ben je boos": ("uitdr:boos", "Grrr. Nee hoor, grapje."),
+    "ben je verdrietig": ("uitdr:verdrietig", "Een beetje. Praat nog even met me."),
+    "knipoog": ("uitdr:knipoog", "Zo dan."),
+    "knik": ("knik", "Ja."),
+    "schud": ("schud", "Nee."),
+    "vertel een grap": ("uitdr:knipoog", ["Waarom is een robot nooit bang? Hij heeft nerven van staal.",
+                                           "Wat zegt een robot tegen een andere robot? Hallo, ik bedoel, één nul één."]),
+    "andere ogen": ("stijl:volgende", "Wat vind je hiervan?"),
+    "dankjewel": ("uitdr:verlegen", "Graag gedaan."),
+    "stop": ("uitdr:rust", None),
+}
+sys.path.insert(0, HIER)
+import extra  # noqa: E402  (gezichten, timer, wekker, weer, liedje, groeten)
+COMMANDO.update({
+    # websites en apps op de pc openen (in je standaardbrowser)
+    "open youtube": ("open:https://www.youtube.com", "Ik open YouTube."),
+    "open google": ("open:https://www.google.nl", "Ik open Google."),
+    "open spotify": ("open:https://open.spotify.com", "Ik open Spotify."),
+    "open netflix": ("open:https://www.netflix.com", "Ik open Netflix."),
+    "open het nieuws": ("open:https://nos.nl", "Ik open het nieuws."),
+    "open buienradar": ("open:https://www.buienradar.nl", "Ik open Buienradar."),
+    "open de radio": ("open:https://www.nporadio2.nl/live", "Ik zet de radio aan."),
+    "zie je mij": ("zien", None),
+    "zoek op youtube": ("youtube_zoek", None),
+    "sla de reclame over": ("overslaan", "Ik let op de knop."), "reclame overslaan": ("overslaan", "Ik let op de knop."),
+    "geluid harder": ("media:harder:5", None), "harder": ("media:harder:5", None), "veel harder": ("media:harder:10", None),
+    "geluid zachter": ("media:zachter:5", None), "zachter": ("media:zachter:5", None), "veel zachter": ("media:zachter:10", None),
+    "geluid uit": ("media:stil:1", None), "geluid aan": ("media:stil:1", None),
+    "pauze": ("media:pauze:1", None), "ga verder": ("media:pauze:1", None), "volgende filmpje": ("media:volgende:1", None),
+    "volgend nummer": ("media:volgende:1", None), "volgende nummer": ("media:volgende:1", None), "volgend liedje": ("media:volgende:1", None),
+    "vorige nummer": ("media:vorige:1", None), "vorig liedje": ("media:vorige:1", None),
+    "speel op youtube": ("youtube_zoek", None),
+    "speel nummer een": ("yt_nr:1", None), "speel nummer twee": ("yt_nr:2", None), "speel nummer drie": ("yt_nr:3", None),
+    "speel nummer vier": ("yt_nr:4", None), "speel nummer vijf": ("yt_nr:5", None),
+    "speel de eerste": ("yt_nr:1", None), "speel de tweede": ("yt_nr:2", None), "speel de derde": ("yt_nr:3", None),
+    "hoeveel mensen zie je": ("zien", None),
+})
+GRAMMATICA = sorted(set(WEKWOORDEN + list(COMMANDO) + extra.EXTRA_GRAMMATICA + ["[unk]"]))
+X = {}   # klok, gezichten, inst (gezet in main)
+LUISTERTIJD = 5.0          # seconden na "Hé Sam" om een commando te zeggen
+RATE = 16000
+
+
+def lees_instellingen():
+    s = dict(STANDAARD)
+    if os.path.exists(INSTELLINGEN):
+        s.update(json.load(open(INSTELLINGEN, encoding="utf-8")))
+    else:
+        json.dump(s, open(INSTELLINGEN, "w", encoding="utf-8"), indent=2)
+    return s
+
+
+# ---------- SAM aansturen ----------
+class Robot:
+    def __init__(self, adres):
+        self.adres = adres
+        self.heeft_luidspreker = False
+        self.stijl, self.aantal_stijlen = 0, 1
+
+    def api(self, pad, **arg):
+        q = "&".join(f"{k}={urllib.parse.quote(str(v))}" for k, v in arg.items())
+        try:
+            with urllib.request.urlopen(f"http://{self.adres}/api/{pad}?{q}", timeout=1) as r:
+                return json.loads(r.read() or b"{}")
+        except Exception as e:
+            print("  (SAM antwoordt niet:", e, ")")
+            return {}
+
+    def status(self):
+        s = self.api("status")
+        self.heeft_luidspreker = bool(s.get("i2s"))
+        self.stijl = int(s.get("stijl", 0))
+        st = s.get("stijlen", 13); self.aantal_stijlen = len(st) if isinstance(st, list) else int(st)
+        return s
+
+    def uitdrukking(self, n, ms=0, **extra):
+        self.api("uitdrukking", n=n, ms=ms, **extra)
+
+    def kijk(self, pan, kantel):
+        self.api("kijk", pan=pan, kantel=kantel)
+
+    def speel_pcm(self, pcm16k):
+        req = urllib.request.Request(f"http://{self.adres}/api/speel", data=pcm16k, method="POST",
+                                     headers={"Content-Type": "application/octet-stream"})
+        urllib.request.urlopen(req, timeout=10).read()
+
+
+import urllib.parse  # noqa: E402
+
+
+# ---------- stem (Windows, Nederlands, offline) ----------
+_PS = r"""
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$null=[Windows.Media.SpeechSynthesis.SpeechSynthesizer,Windows.Media.SpeechSynthesis,ContentType=WindowsRuntime]
+$null=[Windows.Storage.Streams.DataReader,Windows.Storage.Streams,ContentType=WindowsRuntime]
+function Wacht($op,$t){$m=([System.WindowsRuntimeSystemExtensions].GetMethods()|?{$_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'})[0].MakeGenericMethod($t);$x=$m.Invoke($null,@($op));$x.Wait(-1)|Out-Null;$x.Result}
+$s=New-Object Windows.Media.SpeechSynthesis.SpeechSynthesizer
+$v=[Windows.Media.SpeechSynthesis.SpeechSynthesizer]::AllVoices|?{$_.DisplayName -like "*STEM*"}|select -First 1
+if($v){$s.Voice=$v}
+$st=Wacht ($s.SynthesizeTextToStreamAsync([IO.File]::ReadAllText($args[0],[Text.Encoding]::UTF8))) ([Windows.Media.SpeechSynthesis.SpeechSynthesisStream])
+$r=New-Object Windows.Storage.Streams.DataReader($st.GetInputStreamAt(0))
+$n=Wacht ($r.LoadAsync([uint32]$st.Size)) ([uint32])
+$b=New-Object byte[] $n;$r.ReadBytes($b);[IO.File]::WriteAllBytes($args[1],$b)
+"""
+
+
+def maak_spraak(tekst, stem):
+    d = tempfile.mkdtemp(prefix="sam_")
+    t, w, ps = (os.path.join(d, n) for n in ("t.txt", "s.wav", "s.ps1"))
+    open(t, "w", encoding="utf-8").write(tekst)
+    open(ps, "w", encoding="utf-8-sig").write(_PS.replace("STEM", stem))
+    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps, t, w],
+                   check=True, capture_output=True)
+    return w
+
+
+def naar_pcm16k(wav_pad):
+    """WAV (willekeurig tempo, 16 bit) -> ruwe PCM 16 kHz mono, zonder extra pakketten."""
+    import audioop  # in Python 3.12 nog aanwezig
+    with wave.open(wav_pad) as w:
+        ch, rate, data = w.getnchannels(), w.getframerate(), w.readframes(w.getnframes())
+    if ch == 2:
+        data = audioop.tomono(data, 2, .5, .5)
+    data, _ = audioop.ratecv(data, 2, 1, rate, RATE, None)
+    return data
+
+
+def zeg(robot, tekst, stem):
+    print("  SAM:", tekst)
+    try:
+        w = maak_spraak(tekst, stem)
+    except Exception as e:
+        print("  (stem mislukt:", e, ")")
+        return
+    with wave.open(w) as f:
+        duur = f.getnframes() / f.getframerate()
+    robot.uitdrukking("praten")
+    if robot.heeft_luidspreker:
+        try:
+            robot.speel_pcm(naar_pcm16k(w)[: RATE * 2 * 12])
+            time.sleep(duur + .3)
+        except Exception as e:
+            print("  (afspelen op SAM mislukt, dan via de laptop:", e, ")")
+            winsound.PlaySound(w, winsound.SND_FILENAME)
+    else:
+        winsound.PlaySound(w, winsound.SND_FILENAME)
+    robot.uitdrukking("rust")
+
+
+# ---------- acties ----------
+MAANDEN = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"]
+DAGEN = ["maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag"]
+
+
+VULWOORDEN = {"naar", "is", "het", "een", "je", "jij", "ben", "de", "eens", "even", "maar", "nou", "sam"}
+
+
+def speciaal(robot, tekst, stem):
+    """Commando's met een getal of een opzoekstap. True als afgehandeld."""
+    w = set(tekst.split())
+    klok, gez = X["klok"], X["gezichten"]
+    antwoord, gezicht = None, None
+    if "youtube" in w and ("zoek" in w or "speel" in w):
+        speel = "speel" in w
+        robot.uitdrukking("nieuwsgierig", 3000)
+        zeg(robot, "Wat moet ik afspelen op YouTube?" if speel else "Wat moet ik zoeken op YouTube?", stem)
+        X["vrij"] = {"tot": time.time() + 8, "doel": "youtube_speel" if speel else "youtube"}
+        return True
+    if "timer" in w and ("stop" in w or "uit" in w):
+        klok.timer_eind = None; antwoord = "De timer is gestopt."
+    elif "timer" in w:
+        antwoord = klok.zet_timer(tekst); gezicht = "knipoog"
+    elif {"hoe", "lang", "nog"} <= w:
+        antwoord = klok.hoe_lang()
+    elif "wekker" in w and "uit" in w:
+        klok.wekker = None; antwoord = "De wekker staat uit."
+    elif "wekker" in w or {"wakker", "om"} <= w:
+        antwoord = klok.zet_wekker(tekst); gezicht = "knipoog"
+    elif "weer" in w or "regen" in w:
+        robot.uitdrukking("denken", 1500)
+        antwoord, gezicht = extra.weer(X["inst"])
+    elif ("liedje" in w or "zing" in w) and not w & {"volgend", "volgende", "vorig", "vorige"}:
+        gez.pauze(12); extra.liedje(robot); return True
+    elif "dansje" in w or "dans" in w:
+        gez.pauze(8); extra.dansje(robot); return True
+    else:
+        return False
+    if gezicht:
+        robot.uitdrukking(gezicht, 2500)
+    zeg(robot, antwoord, stem)
+    return True
+
+
+def kort(titel, n=70):
+    """Titel om hardop te zeggen: zonder emoji en zonder '[Official Video]'-staarten."""
+    import re as _re
+    t = _re.sub(r"[\[(|].*$", "", titel).strip() or titel
+    t = "".join(ch for ch in t if ord(ch) < 0x2000).strip(" -")
+    return t[:n]
+
+
+def zoek_youtube(robot, tekst, geluid, stem, bezig, doel="youtube"):
+    """Zoekopdracht uit vrij verstaan (gratis, klein model) of - als de AI-sleutel er is - door Gemini uitgeschreven.
+    doel 'youtube' = zoekpagina openen, 'youtube_speel' = eerste filmpje meteen afspelen."""
+    import youtube
+    with bezig:
+        ai = X.get("ai")
+        if ai and ai.beschikbaar()[0]:
+            robot.uitdrukking("denken", 4000)
+            t = ai.schrijf_uit(geluid)
+            if t:
+                tekst = t
+        print("  zoekopdracht:", tekst or "(niets verstaan)")
+        if not tekst:
+            robot.uitdrukking("verward", 2000); zeg(robot, "Dat verstond ik niet. Zeg het nog eens.", stem); return
+        robot.uitdrukking("enthousiast", 2000)
+        if doel == "youtube_speel":
+            titel = youtube.speel(tekst)
+            zeg(robot, f"Ik speel {kort(titel)}." if titel else f"Ik vond niets om af te spelen, dus ik laat de zoekresultaten zien.", stem)
+        else:
+            try:
+                youtube.laatste = youtube.zoek(tekst)
+            except Exception:
+                youtube.laatste = []
+            youtube.open_zoekpagina(tekst)
+            zeg(robot, f"Ik zoek {tekst} op YouTube. Zeg speel nummer één, twee of drie.", stem)
+
+
+def past_goed(tekst):
+    """Vaste commando's alleen als bijna alle gehoorde woorden erbij horen. Anders (en de AI staat aan) mag de AI het doen:
+    'twee de youtube blij' is geen 'ben je blij'. Zonder AI: altijd ja (zoals voorheen)."""
+    ai = X.get("ai")
+    if not (ai and ai.sleutel()):
+        return True
+    zin = zoek_commando(tekst)
+    if not zin:
+        return False
+    vreemd = [w for w in tekst.split() if w not in VULWOORDEN and w not in zin.split()]
+    return len(vreemd) <= 1
+
+
+def zoek_commando(tekst):
+    """Precies, of soepel: alle kernwoorden van een commando zitten in wat je zei ("kijk rechts" = "kijk naar rechts").
+    Bij twijfel wint het commando met de meeste kernwoorden."""
+    if tekst in COMMANDO:
+        return tekst
+    gezegd = set(tekst.split())
+    beste, score = None, 0
+    for zin in COMMANDO:
+        kern = set(zin.split()) - VULWOORDEN or set(zin.split())
+        if kern <= gezegd and len(kern) > score:
+            beste, score = zin, len(kern)
+    return beste
+
+
+def voer_uit(robot, zin, stem):
+    actie, antwoord = COMMANDO[zin]
+    print("  commando:", zin)
+    if isinstance(antwoord, list):
+        antwoord = random.choice(antwoord)
+    soort, _, rest = actie.partition(":")
+    nu = datetime.datetime.now()
+    if soort == "tijd":
+        antwoord = f"Het is {nu.hour} uur {nu.minute:02d}." if nu.minute else f"Het is precies {nu.hour} uur."
+    elif soort == "dag":
+        antwoord = f"Het is {DAGEN[nu.weekday()]} {nu.day} {MAANDEN[nu.month - 1]}."
+    elif soort == "media":
+        naam, keer = rest.split(":")
+        import edge_bediening
+        try:
+            via_edge = naam in ("volgende", "vorige", "pauze") and edge_bediening.draait() and \
+                {"volgende": edge_bediening.volgende, "vorige": edge_bediening.vorige, "pauze": edge_bediening.pauze}[naam]()
+        except Exception as e:
+            via_edge = False
+            print("  (eigen venster:", e, ")")
+        if via_edge:
+            print("  (speler:", naam + ")")
+        elif naam in ("volgende", "vorige", "pauze") and extra.youtube_toets(naam):
+            print("  (YouTube-toets", naam + ")")
+        else:
+            extra.media(naam, int(keer))
+            print("  (mediatoets", naam, "x" + keer + ")")
+        robot.uitdrukking("knipoog" if naam != "stil" else "verlegen", 1200)
+    elif soort == "overslaan":
+        import youtube
+        import edge_bediening
+        if edge_bediening.draait() and edge_bediening.sla_reclame_over():
+            antwoord = "Overgeslagen."
+        elif edge_bediening.draait():
+            antwoord = "Ik zie nog geen knop. Ik klik zodra hij komt."
+        else:
+            if not extra.youtube_vooraan():
+                antwoord = "Ik zie geen YouTube openstaan."
+            youtube.reclame_wachter(20)
+    elif soort == "yt_nr":
+        import youtube
+        titel = youtube.speel(None, int(rest))
+        antwoord = f"Ik speel {kort(titel)}." if titel else "Zoek eerst iets op YouTube."
+    elif soort == "open":
+        import webbrowser
+        robot.uitdrukking("enthousiast", 1500)
+        webbrowser.open(rest)
+    elif soort == "zien":
+        g = X["gezichten"]
+        if not g.ok:
+            antwoord = "Mijn ogen voor gezichten staan uit."
+        elif g.ziet_iemand():
+            antwoord = "Ja, ik zie je!" if g.aantal <= 1 else f"Ik zie {g.aantal} mensen."
+            robot.uitdrukking("blij", 2000)
+        else:
+            antwoord = "Nee, ik zie nu niemand."
+            robot.uitdrukking("verdrietig", 2000)
+    elif soort == "kijk":
+        X["gezichten"].pauze(8)
+        p, k = rest.split(":")
+        robot.kijk(p, k)
+    elif soort == "slapen":
+        robot.api("instelling", slapen=rest)
+    elif soort == "uitdr":
+        robot.uitdrukking(rest, 2500)
+    elif soort in ("knik", "schud"):
+        X["gezichten"].pauze(4)
+    if soort == "knik":
+        for k in (-12, 8, -12, 0):
+            robot.kijk(0, k); time.sleep(.25)
+    elif soort == "schud":
+        for p in (-18, 18, -18, 0):
+            robot.kijk(p, 0); time.sleep(.25)
+    elif soort == "stijl":
+        robot.status()
+        robot.api("instelling", stijl=(robot.stijl + 1) % max(1, robot.aantal_stijlen))
+    if antwoord:
+        if soort == "slapen" and rest == "1":
+            zeg(robot, antwoord, stem); robot.api("instelling", slapen=1)
+        else:
+            zeg(robot, antwoord, stem)
+
+
+def toestand(robot):
+    """Korte stand van zaken voor de AI (zoals Xiaozhi get_device_status)."""
+    delen = []
+    try:
+        s = robot.status()
+        st = s.get("stijlen") or []
+        delen.append(f"oogstijl {st[s.get('stijl', 0)] if st else s.get('stijl')} (kan: {', '.join(st)})")
+        delen.append(f"kop pan {s.get('pan')} kantel {s.get('kantel')}; wifi-signaal {s.get('rssi')} dBm; "
+                     f"{'luidspreker werkt' if s.get('i2s') else 'eigen luidspreker kapot, je praat via de laptop'}")
+    except Exception:
+        delen.append("SAM zelf reageert niet")
+    try:
+        v = extra.volume(0)
+        if v is not None:
+            delen.append(f"computervolume {v}%")
+    except Exception:
+        pass
+    try:
+        import edge_bediening
+        if edge_bediening.draait():
+            t = edge_bediening.js("document.title")
+            if t:
+                delen.append(f"YouTube speelt: {t.replace(' - YouTube', '')}")
+    except Exception:
+        pass
+    k = X.get("klok")
+    if k:
+        if k.timer_eind:
+            delen.append(k.hoe_lang().replace("Nog", "timer nog"))
+        if k.wekker:
+            delen.append(f"wekker {k.wekker:%H:%M}")
+        if k.herinneringen:
+            delen.append("herinneringen: " + "; ".join(f"{t:%H:%M} {x}" for t, x in k.herinneringen[:5]))
+    delen.append(f"brein draait sinds {X.get('start', datetime.datetime.now()):%H:%M}")
+    return ". ".join(delen) + "."
+
+
+def doe_ai_actie(robot, ai, a, antwoord, hoorde, stem, al_gezegd):
+    """Voert één door de AI gekozen actie uit. True als SAM daarbij zelf al iets gezegd heeft."""
+    actie = a.get("actie")
+    zeg_eens = (lambda t: None) if al_gezegd else (lambda t: zeg(robot, t, stem))
+    if actie in ("youtube_speel", "youtube_zoek") and any(k in hoorde for k in ("volgend", "next", "vorig", "previous")) \
+            and not any(k in hoorde for k in (" van ", " met ")):
+        actie, a = "commando", {"commando": "vorige nummer" if any(k in hoorde for k in ("vorig", "previous")) else "volgend nummer"}
+        print("  (gecorrigeerd naar:", a["commando"], ")")
+    if actie in ("youtube_speel", "youtube_zoek") and a.get("zoekterm"):
+        import youtube
+        robot.uitdrukking("enthousiast", 2000)
+        if actie == "youtube_speel":
+            titel = youtube.speel(a["zoekterm"])
+            zeg(robot, f"Ik speel {kort(titel)}." if titel else "Ik vond niets om af te spelen, dus ik laat de zoekresultaten zien.", stem)
+        else:
+            try:
+                youtube.laatste = youtube.zoek(a["zoekterm"])
+            except Exception:
+                youtube.laatste = []
+            youtube.open_zoekpagina(a["zoekterm"])
+            zeg_eens(antwoord or f"Ik zoek {a['zoekterm']} op YouTube.")
+        return True
+    if actie == "youtube_nummer" and a.get("nummer"):
+        import youtube
+        titel = youtube.speel(None, int(a["nummer"]))
+        zeg(robot, f"Ik speel {kort(titel)}." if titel else "Zoek eerst iets op YouTube.", stem)
+        return True
+    if actie == "commando" and a.get("commando") in COMMANDO:
+        voer_uit(robot, a["commando"], stem)
+        return True
+    if actie == "timer" and a.get("seconden"):
+        X["klok"].timer_eind = time.time() + int(a["seconden"])
+        zeg_eens(antwoord or "De timer loopt.")
+        return True
+    if actie == "herinnering":
+        zeg(robot, X["klok"].zet_herinnering(a.get("tekst"), a.get("tijd"), a.get("seconden")), stem)
+        return True
+    if actie == "herinneringen_lijst":
+        zeg(robot, X["klok"].lijst_herinneringen(), stem)
+        return True
+    if actie == "herinnering_stop":
+        zeg(robot, X["klok"].stop_herinneringen(), stem)
+        return True
+    if actie == "kop" and (a.get("pan") is not None or a.get("kantel") is not None):
+        robot.kijk(max(-45, min(45, int(a.get("pan") or 0))), max(-25, min(15, int(a.get("kantel") or 0))))
+        zeg_eens(antwoord)
+        return not al_gezegd
+    if actie == "volume" and a.get("procent") is not None:
+        p = max(0, min(100, int(a["procent"])))
+        v = extra.volume(0)
+        if v is not None:
+            extra.volume(p - v)
+            print(f"  (volume: {p}%)")
+        zeg_eens(antwoord or f"Het volume staat op {p} procent.")
+        return not al_gezegd
+    if actie == "helderheid" and a.get("procent") is not None:
+        robot.api("instelling", helder=max(0, min(100, int(a["procent"]))))
+        zeg_eens(antwoord)
+        return not al_gezegd
+    if actie == "oogstijl" and a.get("tekst"):
+        st = robot.status().get("stijlen") or []
+        naam = a["tekst"].lower()
+        nr = next((i for i, n in enumerate(st) if n.lower() == naam), next((i for i, n in enumerate(st) if naam in n.lower() or n.lower() in naam), None))
+        if nr is None:
+            zeg(robot, "Die oogjes ken ik niet. Ik heb: " + ", ".join(st) + ".", stem)
+        else:
+            robot.api("instelling", stijl=nr)
+            zeg_eens(antwoord or f"Kijk, {st[nr]} oogjes.")
+        return True
+    if actie == "kijken":
+        robot.uitdrukking("nieuwsgierig", 4000)
+        if not al_gezegd and antwoord:
+            zeg(robot, antwoord, stem)
+        try:
+            jpg = urllib.request.urlopen(f"http://{robot.adres}/foto.jpg", timeout=5).read()
+        except Exception as e:
+            print("  (foto mislukt:", e, ")")
+            zeg(robot, "Mijn camera doet het even niet.", stem)
+            return True
+        robot.uitdrukking("denken", 8000)
+        t = ai.kijk(jpg, a.get("vraag") or hoorde)
+        zeg(robot, t or "Ik kan het niet goed zien.", stem)
+        return True
+    if actie == "internet":
+        if not al_gezegd and antwoord:
+            zeg(robot, antwoord, stem)
+        robot.uitdrukking("denken", 10000)
+        t = ai.zoek_internet(a.get("vraag") or hoorde)
+        zeg(robot, t or "Ik kon het niet opzoeken.", stem)
+        return True
+    return False
+
+
+def antwoord_vrij(robot, tekst, stem, geluid=b""):
+    """Vaste commando's kennen dit niet: vraag het aan de AI (als die aan staat en er budget is), anders eerlijk zeggen.
+    De AI mag ook een actie kiezen (YouTube, vaste commando's, timer)."""
+    ai = X.get("ai")
+    if ai and ai.sleutel() and len(geluid) > RATE * 2 * 0.4:
+        robot.uitdrukking("denken", 8000)
+        ai.commando_lijst = sorted(COMMANDO)
+        gehoord, antwoord, uitdr = ai.vraag(geluid, toestand(robot))
+        if gehoord:
+            print("  AI hoorde:", gehoord)
+        acties = list(getattr(ai, "laatste_acties", []) or [])
+        if acties:
+            print("  AI-acties:", [{k: v for k, v in x.items() if v not in (None, "")} for x in acties])
+        hoorde = (gehoord or "").lower()
+        gezegd = False
+        for a in acties:
+            gezegd = doe_ai_actie(robot, ai, a, antwoord, hoorde, stem, gezegd) or gezegd
+        if gezegd:
+            return
+        robot.uitdrukking(uitdr, 3000)
+        zeg(robot, antwoord, stem)
+        return
+    robot.uitdrukking("verward", 2000)
+    zeg(robot, random.choice(["Dat snap ik nog niet.", "Hè? Dat ken ik nog niet.", "Sorry, dat begrijp ik niet."]), stem)
+
+
+# ---------- geluid binnenhalen ----------
+class Opschoner:
+    """Haalt de gelijkspanning weg (hoogdoorlaat) en versterkt; getest 16-12: x10..x60 werkt, x20 standaard."""
+    def __init__(self, versterking):
+        self.g, self.y, self.vorig = float(versterking), 0.0, None
+
+    def __call__(self, blok):
+        import array
+        a = array.array("h"); a.frombytes(blok[: len(blok) // 2 * 2])
+        if self.vorig is None and a:
+            self.vorig = a[0]
+        y, px, g = self.y, self.vorig, self.g
+        for i, x in enumerate(a):
+            y = 0.995 * (y + x - px); px = x
+            a[i] = max(-32767, min(32767, int(y * g)))
+        self.y, self.vorig = y, px
+        return a.tobytes()
+
+
+def stroom_van_sam(adres, versterking=20):
+    schoon = Opschoner(versterking)
+    while True:
+        try:
+            s = socket.create_connection((adres, 81), timeout=5)
+            s.settimeout(5)
+            print("Verbonden met de microfoon van SAM.")
+            while True:
+                b = s.recv(4096)
+                if not b:
+                    break
+                yield schoon(b)
+        except Exception as e:
+            print("Geen verbinding met SAM (", e, "), opnieuw over 3 s...")
+            time.sleep(3)
+
+
+def stroom_van_pc():
+    import sounddevice as sd  # alleen nodig voor --pc-mic
+    import queue
+    q = queue.Queue()
+    with sd.RawInputStream(samplerate=RATE, blocksize=2000, dtype="int16", channels=1, callback=lambda d, *_: q.put(bytes(d))):
+        print("Luistert via de microfoon van de laptop.")
+        while True:
+            yield q.get()
+
+
+# ---------- hoofdlus ----------
+def main():
+    print("SAM-brein, versie 16-12 20:00 (eigen Edge-venster, echte klik op Overslaan, volume direct)")
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--pc-mic", action="store_true", help="luister via de laptop-microfoon in plaats van SAM")
+    a = ap.parse_args()
+    inst = lees_instellingen()
+    from vosk import Model, KaldiRecognizer, SetLogLevel
+    SetLogLevel(-1)
+    model_pad = os.path.join(HIER, inst["model"])
+    if not os.path.isdir(model_pad):
+        sys.exit(f"Spraakmodel niet gevonden: {model_pad}\nZie LEESMIJ.md (stap 2).")
+    model = Model(model_pad)
+    rec = KaldiRecognizer(model, RATE, json.dumps(GRAMMATICA, ensure_ascii=False))
+    rec_vrij = KaldiRecognizer(model, RATE)       # vrij luisteren (zonder woordenlijst), alleen na "zoek op YouTube"
+    robot = Robot(inst["robot"])
+    bezig = threading.Lock()
+
+    def zeg_los(tekst):                 # voor timer/wekker/groeten: wacht tot SAM klaar is met praten
+        with bezig:
+            zeg(robot, tekst, inst["stem"])
+            rec.Reset()
+    import ai as ai_mod
+    X["ai"] = ai_mod.AI(inst)
+    print("AI:", "aan (limiet $%.2f/maand, deze maand $%.4f)" % (X["ai"].limiet, X["ai"].deze_maand()) if X["ai"].sleutel()
+          else "uit (geen gemini_sleutel.txt) - vaste commando's werken gewoon")
+    X.update(start=datetime.datetime.now(), inst=inst, klok=extra.Klok(zeg_los, robot), gezichten=extra.Gezichten(robot, zeg_los, bezig))
+    print("SAM:", "versie " + str(robot.status().get("versie")) if robot.status() else "niet bereikbaar (geen probleem met --pc-mic)")
+    print('Zeg "Hé Sam" en daarna een commando. Stoppen: Ctrl+C.\n')
+    wakker_tot = 0.0
+    bron = stroom_van_pc() if a.pc_mic else stroom_van_sam(inst["robot"], inst.get("versterking", 20))
+    zin_geluid = bytearray()             # het geluid van de zin die nu gezegd wordt (voor de AI)
+    for blok in bron:
+        if bezig.locked():
+            zin_geluid.clear()
+            continue                      # niet naar onszelf luisteren terwijl SAM praat
+        zin_geluid += blok
+        vrij = X.get("vrij")
+        if vrij:                                  # één zin vrij verstaan (zoekopdracht)
+            if time.time() > vrij["tot"] + 6:
+                X["vrij"] = None; rec_vrij.Reset(); zin_geluid.clear(); robot.uitdrukking("rust")
+                continue
+            if not rec_vrij.AcceptWaveform(blok):
+                continue
+            vrije_tekst = json.loads(rec_vrij.Result()).get("text", "").strip()
+            stuk = bytes(zin_geluid); zin_geluid.clear()
+            if not vrije_tekst and len(stuk) < RATE * 2 * .6:
+                continue
+            X["vrij"] = None; rec_vrij.Reset(); rec.Reset()
+            threading.Thread(target=lambda t=vrije_tekst, g=stuk, d=vrij["doel"]: zoek_youtube(robot, t, g, inst["stem"], bezig, d), daemon=True).start()
+            continue
+        if wakker_tot and time.time() > wakker_tot + 2:
+            wakker_tot = 0; robot.uitdrukking("rust")   # niets gehoord na "Hé Sam"
+        if not rec.AcceptWaveform(blok):
+            if len(zin_geluid) > RATE * 2 * 20:
+                del zin_geluid[: -RATE * 2 * 15]
+            continue
+        ruw = json.loads(rec.Result()).get("text", "")
+        stuk = bytes(zin_geluid); zin_geluid.clear()
+        onbekend = "[unk]" in ruw
+        tekst = " ".join(ruw.replace("[unk]", " ").split())
+        if not tekst and not (wakker_tot and onbekend):
+            continue
+        print("gehoord:", ruw)
+        # "hé sam hoe laat is het" in één adem mag ook
+        for w in sorted(WEKWOORDEN, key=len, reverse=True):
+            if tekst == w or tekst.startswith(w + " "):
+                tekst = tekst[len(w):].strip()
+                wakker_tot = time.time() + LUISTERTIJD
+                robot.uitdrukking("luisteren", kop=1)      # 2.1: kopje op, ik luister
+                break
+        vervolg = False
+        if not wakker_tot and time.time() < X.get("doorluisteren_tot", 0):
+            wakker_tot = time.time() + 1                 # vervolgzin zonder "Sam" (alleen vaste commando's, geen AI:
+            vervolg = True                               #  anders reageert hij op muziek uit de laptop)
+        if not wakker_tot or time.time() > wakker_tot:
+            continue
+        if not tekst and not onbekend:
+            continue                      # alleen de naam: blijf luisteren
+        wakker_tot = 0
+        robot.status()
+
+        if vervolg and not (t_ok := (tekst and zoek_commando(tekst) and past_goed(tekst))):
+            wakker_tot = 0
+            continue
+
+        def doe(t=tekst, geluid=stuk, onbekend=onbekend):
+            with bezig:
+                robot.uitdrukking("denken", 400); time.sleep(.3)
+                if t and speciaal(robot, t, inst["stem"]):
+                    pass
+                elif t and zoek_commando(t) and past_goed(t):
+                    voer_uit(robot, zoek_commando(t), inst["stem"])
+                else:
+                    antwoord_vrij(robot, t, inst["stem"], geluid)
+                rec.Reset()
+                X["doorluisteren_tot"] = time.time() + 6     # vervolgvraag mag zonder "Sam"
+        threading.Thread(target=doe, daemon=True).start()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\nTot ziens.")

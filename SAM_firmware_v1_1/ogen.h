@@ -1,0 +1,225 @@
+// SAM v1 - ogen. Zelfde vorm als SAM Studio 0.2 (Rocky_Control/web/eyes.js, stijl 'soft'):
+// per oog breedte w, hoogte h, hoekstraal r, hoogte y, ooglid lid + schuinte slope, lachje smile, hartje heart.
+// Uitdrukkingen gaan vloeiend in elkaar over (morph), knipperen = oog verticaal samendrukken.
+#pragma once
+#include <Adafruit_SSD1306.h>
+#include "ogen_stijlen.h"
+
+struct OogVorm { float w, h, r, y, slope, lid, smile, heart; };
+struct Gezicht { OogVorm a, b; };   // a = links (van voren gezien), b = rechts
+
+static const OogVorm BASIS = {34, 27, 9, 0, 0, 0, 0, 0};
+
+// Namen: de 17 van SAM Studio + de 7 standen van het praatrobotje (rust, luisteren, denken, praten, blij, slapen, offline).
+static const char *UITDRUKKINGEN[] = {
+  "rust", "luisteren", "denken", "praten", "blij", "slapen", "offline",
+  "enthousiast", "nieuwsgierig", "verrast", "geconcentreerd", "sceptisch", "verward", "boos",
+  "verdrietig", "bezorgd", "verlegen", "liefdevol", "knipoog", "slaperig", "teleurgesteld"};
+static const int AANTAL_UITDRUKKINGEN = sizeof(UITDRUKKINGEN) / sizeof(UITDRUKKINGEN[0]);
+
+inline OogVorm V(float w, float h, float r, float y, float slope = 0, float lid = 0, float smile = 0, float heart = 0) {
+  return OogVorm{w, h, r, y, slope, lid, smile, heart};
+}
+
+Gezicht vormVan(const String &e) {
+  OogVorm a = BASIS, b = BASIS;
+  if (e == "blij")                { a = V(34, 23, 9, 0, 0, 0, 1); b = a; }
+  else if (e == "enthousiast")    { a = V(37, 30, 9, -2, 0, 0, 1); b = a; }
+  else if (e == "nieuwsgierig")   { a = V(29, 23, 9, 2); b = V(37, 32, 11, -2); }
+  else if (e == "luisteren")      { a = V(36, 31, 11, -2); b = a; }
+  else if (e == "verrast")        { a = V(35, 38, 13, -1); b = a; }
+  else if (e == "geconcentreerd" || e == "denken") { a = V(37, 15, 5, 0); b = a; }
+  else if (e == "sceptisch")      { a = V(35, 12, 4, 3); b = V(34, 28, 9, -2); }
+  else if (e == "verward")        { a = V(29, 20, 9, 4); b = V(35, 31, 9, -3); }
+  else if (e == "boos")           { a = V(36, 23, 6, 0, .32, .35); b = a; b.slope = -.32; }
+  else if (e == "verdrietig")     { a = V(33, 22, 9, 3, -.25, .3); b = a; b.slope = .25; }
+  else if (e == "bezorgd")        { a = V(25, 32, 11, -2, -.12, .14); b = V(29, 27, 11, 2, .12, .14); }
+  else if (e == "verlegen")       { a = V(27, 20, 9, 5, 0, 0, .7); b = a; }
+  else if (e == "liefdevol")      { a = V(29, 29, 11, 0, 0, 0, 0, 1); b = a; }
+  else if (e == "knipoog")        { b = V(34, 4, 2, 3); }
+  else if (e == "slaperig" || e == "offline") { a = V(34, 9, 4, 5); b = a; }
+  else if (e == "teleurgesteld")  { a = V(32, 3, 1, 19); b = a; }
+  else if (e == "slapen")         { a = V(33, 3, 1.5, 5); b = a; }
+  // rust, praten en onbekend: basis
+  return Gezicht{a, b};
+}
+
+static OogVorm mengOog(const OogVorm &p, const OogVorm &q, float t) {
+  auto m = [t](float x, float y) { return x + (y - x) * t; };
+  return OogVorm{m(p.w, q.w), m(p.h, q.h), m(p.r, q.r), m(p.y, q.y), m(p.slope, q.slope), m(p.lid, q.lid), m(p.smile, q.smile), m(p.heart, q.heart)};
+}
+
+// Ligt punt (lx,ly) (oogcoordinaten, y omlaag, onvervormd) in het oog?
+static bool inOog(const OogVorm &s, float lx, float ly) {
+  if (s.heart > .8f) {                      // hartje: twee rondjes + punt naar beneden
+    float k = s.w / 4.0f;
+    float dx1 = lx + k, dx2 = lx - k, dy = ly + k * 0.5f;
+    if (dx1 * dx1 + dy * dy <= k * k * 1.1f || dx2 * dx2 + dy * dy <= k * k * 1.1f) return true;
+    if (ly >= -k * 0.5f && ly <= s.w / 2.0f) { float half = (s.w / 2.0f - ly) * 0.95f; return fabsf(lx) <= half; }
+    return false;
+  }
+  float hw = s.w / 2, hh = s.h / 2;
+  if (fabsf(lx) > hw || fabsf(ly) > hh) return false;
+  float r = fminf(s.r, fminf(hw, hh));
+  float qx = fabsf(lx) - (hw - r), qy = fabsf(ly) - (hh - r);
+  if (qx > 0 && qy > 0 && qx * qx + qy * qy > r * r) return false;      // afgeronde hoek
+  if (s.smile > .01f) {                                                  // lachje: zwarte ellips onderin
+    float cy = s.h * (1.15f - .62f * s.smile), rx = s.w * .68f, ry = s.h * .47f;
+    float ex = lx / rx, ey = (ly - cy) / ry;
+    if (ex * ex + ey * ey <= 1) return false;
+  }
+  if (s.lid > .01f) {                                                    // ooglid: alles boven de schuine lijn zwart
+    float yl = -s.h / 2 + s.h * s.lid + s.slope * lx;
+    if (ly < yl) return false;
+  }
+  return true;
+}
+
+class Ogen {
+ public:
+  explicit Ogen(Adafruit_SSD1306 &d) : scherm(d) {}
+  String uitdrukking = "rust";
+  float kijkX = 0, kijkY = 0;      // pixels, + = naar rechts / omlaag (van voren gezien)
+  float grootte = 1.0f;
+  bool zzz = false;
+  int stijl = 0;
+  bool mond = false;
+  bool glans = false;              // zwarte pupil in elk oog (alleen gevulde stijlen), beweegt mee met de kijkrichting
+  float pupilX = 0, pupilY = 0;    // -1..1, gezet vanuit de kijkrichting van SAM               // mondje als losse laag (niet bij kaomoji: die heeft er zelf een)                   // 0 = SAM (vloeiend), 1..7 = stijlen uit SAM Studio (vooraf getekend)
+
+  void zet(const String &e) {
+    if (e == uitdrukking) return;
+    van = huidige(); naar = vormVan(e); morphStart = millis(); uitdrukking = e;
+    if (stijl > 0) knipper();        // bij de vaste stijlen wisselt het beeld achter een knipper
+  }
+  void knipper() { if (knipStart == 0) knipStart = millis(); }
+
+  void teken(bool tonen = true) {
+    uint32_t nu = millis();
+    float blink = 0;
+    if (knipStart) {                         // 60 ms dicht, 90 ms open
+      uint32_t t = nu - knipStart;
+      if (t < 60) blink = t / 60.0f; else if (t < 150) blink = 1 - (t - 60) / 90.0f; else knipStart = 0;
+    }
+    if (stijl > 0 && stijl < AANTAL_STIJLEN) { tekenStijl(blink, nu); if (tonen) scherm.display(); return; }
+    Gezicht g = huidige();
+    float puls = 1.0f;
+    if (uitdrukking == "praten") puls = 1.0f + 0.05f * sinf(nu * 0.025f);
+    scherm.clearDisplay();
+    bool mondAan = mondActief();
+    float cx = 64 + kijkX, cy = 32 + kijkY - (mondAan ? 7 : 0), sc = grootte * puls * (mondAan ? .8f : 1.0f);
+    tekenOog(g.a, cx - 26 * sc, cy, sc, blink);
+    tekenOog(g.b, cx + 26 * sc, cy, sc, blink);
+    if (glans && blink < .5f) tekenGlans();
+    if (mondAan) tekenMond(nu);
+    if (zzz) {
+      int f = (nu / 600) % 3;
+      scherm.setTextSize(1); scherm.setTextColor(SSD1306_WHITE);
+      scherm.setCursor(108, 10 - f * 3); scherm.print("z");
+      if (f > 0) { scherm.setCursor(116, 4 - f); scherm.print("z"); }
+    }
+    if (tonen) scherm.display();
+  }
+
+ private:
+  Adafruit_SSD1306 &scherm;
+  int beeldIndex = 0;              // welk vooraf getekend beeld nu getoond wordt
+
+  void tekenGlans() {
+    // per helft van het scherm: zoek het oog (verlichte pixels) en zet de pupil erin, verschoven naar de kijkrichting
+    const char *id = (stijl > 0 && stijl < AANTAL_STIJLEN) ? STIJL_ID[stijl] : "soft";
+    static const char *GEVULD[] = {"soft", "round", "pill", "pixel", "cat", "visor"};
+    bool gevuld = false;
+    for (auto g : GEVULD) if (strcmp(id, g) == 0) gevuld = true;
+    if (!gevuld) return;
+    bool vierkant = strcmp(id, "pixel") == 0;
+    for (int helft = 0; helft < 2; helft++) {
+      int xa = helft ? 64 : 0, xb = helft ? 127 : 63, x0 = 999, x1 = -1, y0 = 999, y1 = -1;
+      for (int y = 0; y < 50; y++)                       // onderste rij (mondje, blosjes) niet meetellen
+        for (int x = xa; x <= xb; x++)
+          if (scherm.getPixel(x, y)) { x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y); }
+      int w = x1 - x0, h = y1 - y0;
+      if (x1 < 0 || w < 10 || h < 10) continue;          // gesloten of te klein oog: geen puntje
+      float r = fmaxf(2.0f, fminf(w, h) * .16f);
+      float px = constrain(pupilX, -1.0f, 1.0f), py = constrain(pupilY, -1.0f, 1.0f);
+      float cx = (x0 + x1) / 2.0f + px * (w / 2.0f - r - 1.5f), cy = (y0 + y1) / 2.0f + py * (h / 2.0f - r - 1.5f);
+      for (int y = (int)(cy - r); y <= (int)(cy + r) + 1; y++)
+        for (int x = (int)(cx - r); x <= (int)(cx + r) + 1; x++) {
+          float dx = x + .5f - cx, dy = y + .5f - cy;
+          bool binnen = vierkant ? (fabsf(dx) <= r && fabsf(dy) <= r) : (dx * dx + dy * dy <= r * r);
+          if (binnen && x >= 0 && x < 128 && y >= 0 && y < 64 && scherm.getPixel(x, y)) scherm.drawPixel(x, y, SSD1306_BLACK);
+        }
+    }
+  }
+  bool mondActief() { return mond && !(stijl > 0 && stijl < AANTAL_STIJLEN && strcmp(STIJL_ID[stijl], "kaomoji") == 0); }
+  void tekenMond(uint32_t nu) {
+    int m = stijlIndex(uitdrukking);
+    if (uitdrukking == "praten") m = ((nu / 130) % 3 == 0) ? stijlIndex("rust") : MOND_PRAAT;   // mondje gaat open en dicht
+    const uint8_t *b = MOND[m];
+    int x0 = 64 - MOND_B / 2 + (int)lroundf(kijkX * .5f), y0 = 63 - MOND_H;
+    for (int y = 0; y < MOND_H; y++)
+      for (int x = 0; x < MOND_B; x++)
+        if (pgm_read_byte(&b[y * (MOND_B / 8) + x / 8]) & (0x80 >> (x & 7))) scherm.drawPixel(x0 + x, y0 + y, SSD1306_WHITE);
+  }
+  static int stijlIndex(const String &e) {
+    String n = e;
+    if (n == "rust" || n == "praten") n = "rustig";
+    else if (n == "luisteren") n = "nieuwsgierig";
+    else if (n == "denken") n = "geconcentreerd";
+    else if (n == "slapen") n = "slapend";
+    else if (n == "offline") n = "slaperig";
+    // (boos/verdrietig uit SAM Studio zijn in ogen_stijlen.h al rechtgezet)
+    for (int i = 0; i < AANTAL_STIJL_UITDR; i++) if (n == STIJL_UITDR[i]) return i;
+    return 0;
+  }
+  void tekenStijl(float blink, uint32_t nu) {
+    // het nieuwe beeld pas tonen als de ogen dicht zijn (of meteen als er niet geknipperd wordt)
+    int doel = stijlIndex(uitdrukking);
+    if (doel != beeldIndex && (blink > .7f || knipStart == 0)) beeldIndex = doel;
+    const uint8_t *b = STIJL_BEELD[stijl][beeldIndex];
+    float f = fmaxf(.06f, 1 - blink);
+    bool mondAan = mondActief();
+    float sc = grootte * (uitdrukking == "praten" ? 1.0f + 0.05f * sinf(nu * 0.025f) : 1.0f) * (mondAan ? .8f : 1.0f);
+    int dx = (int)lroundf(kijkX), dy = (int)lroundf(kijkY) - (mondAan ? 7 : 0);
+    scherm.clearDisplay();
+    for (int y = 0; y < 64; y++) {
+      float sy = 32 + (y - 32 - dy) / (sc * f);
+      int iy = (int)floorf(sy);
+      if (iy < 0 || iy > 63) continue;
+      for (int x = 0; x < 128; x++) {
+        int ix = (int)floorf(64 + (x - 64 - dx) / sc);
+        if (ix < 0 || ix > 127) continue;
+        if (pgm_read_byte(&b[(iy >> 3) * 128 + ix]) & (1 << (iy & 7))) scherm.drawPixel(x, y, SSD1306_WHITE);
+      }
+    }
+    if (glans && blink < .5f) tekenGlans();
+    if (mondAan) tekenMond(nu);
+    if (zzz) {
+      int fz = (nu / 600) % 3;
+      scherm.setTextSize(1); scherm.setTextColor(SSD1306_WHITE);
+      scherm.setCursor(108, 10 - fz * 3); scherm.print("z");
+      if (fz > 0) { scherm.setCursor(116, 4 - fz); scherm.print("z"); }
+    }
+  }
+  Gezicht van = vormVan("rust"), naar = vormVan("rust");
+  uint32_t morphStart = 0, knipStart = 0;
+
+  Gezicht huidige() {
+    float t = (millis() - morphStart) / 220.0f;
+    if (t >= 1) return naar;
+    t = t * t * (3 - 2 * t);                 // zacht in en uit
+    return Gezicht{mengOog(van.a, naar.a, t), mengOog(van.b, naar.b, t)};
+  }
+  void tekenOog(const OogVorm &s, float ox, float oy, float sc, float blink) {
+    float f = fmaxf(.06f, 1 - blink);          // knipperen: verticaal samendrukken
+    float oyy = oy + s.y * sc;
+    int x0 = (int)floorf(ox - (s.w / 2 + 2) * sc), x1 = (int)ceilf(ox + (s.w / 2 + 2) * sc);
+    int y0 = (int)floorf(oyy - (s.h / 2 + 2) * sc * f), y1 = (int)ceilf(oyy + (s.h / 2 + 2) * sc * f);
+    if (s.heart > .8f) { y0 = (int)floorf(oyy - s.w * sc); y1 = (int)ceilf(oyy + s.w * sc); }
+    for (int py = max(0, y0); py <= min(63, y1); py++)
+      for (int px = max(0, x0); px <= min(127, x1); px++) {
+        float lx = (px + .5f - ox) / sc, ly = (py + .5f - oyy) / (sc * f);
+        if (inOog(s, lx, ly)) scherm.drawPixel(px, py, SSD1306_WHITE);
+      }
+  }
+};

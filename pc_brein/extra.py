@@ -1,0 +1,363 @@
+"""Extra's voor het SAM-brein (16-12-2026): gezichten volgen, timer, wekker, weer, liedje en uit zichzelf groeten.
+Alles gratis. Alleen het weer gaat over internet (open-meteo.com, zonder account, alleen de coördinaten uit instellingen.json).
+"""
+import datetime
+import json
+import os
+import random
+import threading
+import time
+import urllib.request
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+
+# ---------- getallen in woorden (Vosk geeft woorden, geen cijfers) ----------
+_EEN = ["nul", "een", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht", "negen", "tien", "elf", "twaalf",
+        "dertien", "veertien", "vijftien", "zestien", "zeventien", "achttien", "negentien"]
+_TIEN = {20: "twintig", 30: "dertig", 40: "veertig", 50: "vijftig", 60: "zestig"}
+
+
+def getal_woord(n):
+    if n < 20:
+        return _EEN[n]
+    t, e = n // 10 * 10, n % 10
+    if not e:
+        return _TIEN[t]
+    verbind = "ën" if _EEN[e].endswith("e") else "en"
+    return _EEN[e] + verbind + _TIEN[t]
+
+
+GETALLEN = {getal_woord(n): n for n in range(0, 61)}
+GETALLEN.update({"één": 1, "half": 0.5, "anderhalf": 1.5, "kwartier": 15})
+
+
+def lees_getal(woorden):
+    """Het laatste getal in de zin; 'een' telt alleen als er geen ander getal is ('zet een timer van vijf')."""
+    gevonden = [GETALLEN[w] for w in woorden if w in GETALLEN]
+    echt = [g for g, w in zip(gevonden, [w for w in woorden if w in GETALLEN]) if w != "een"]
+    return (echt or gevonden or [None])[-1]
+
+
+# woorden die de herkenner extra moet kennen
+EXTRA_GRAMMATICA = (
+    ["zet een timer van " + getal_woord(n) + " minuten" for n in range(1, 61)]
+    + ["timer " + getal_woord(n) + " seconden" for n in (10, 15, 20, 30, 40, 45, 50)]
+    + ["timer een kwartier", "timer een minuut", "stop de timer", "hoe lang nog"]
+    + ["wekker om " + getal_woord(n) + " uur" for n in range(1, 13)]
+    + ["maak me wakker om half " + getal_woord(n) for n in range(1, 13)]
+    + ["zet de wekker uit", "wat voor weer is het", "wat is het weer", "wordt het regen", "zing een liedje", "doe een dansje"]
+)
+
+
+# ---------- timer en wekker ----------
+class Klok:
+    def __init__(self, zeg_fn, robot):
+        self.zeg, self.robot = zeg_fn, robot
+        self.timer_eind = None
+        self.wekker = None
+        self.herinneringen = self._lees()          # [(datetime, tekst)], blijft bewaard na herstart
+        threading.Thread(target=self._loop, daemon=True).start()
+
+    # ----- herinneringen (zoals StackChan create/get/stop_reminder) -----
+    _BESTAND = os.path.join(os.path.dirname(os.path.abspath(__file__)), "herinneringen.json")
+
+    def _lees(self):
+        try:
+            return [(datetime.datetime.fromisoformat(t), x) for t, x in json.load(open(self._BESTAND, encoding="utf-8"))]
+        except Exception:
+            return []
+
+    def _bewaar(self):
+        json.dump([(t.isoformat(), x) for t, x in self.herinneringen], open(self._BESTAND, "w", encoding="utf-8"), ensure_ascii=False)
+
+    def zet_herinnering(self, tekst, tijd=None, seconden=None):
+        nu = datetime.datetime.now()
+        if seconden:
+            wanneer = nu + datetime.timedelta(seconds=int(seconden))
+        else:
+            try:
+                u, m = (int(x) for x in str(tijd).replace(".", ":").split(":")[:2])
+                wanneer = nu.replace(hour=u, minute=m, second=0, microsecond=0)
+                if wanneer <= nu:
+                    wanneer += datetime.timedelta(days=1)
+            except Exception:
+                return "Hoe laat moet ik je eraan herinneren?"
+        self.herinneringen.append((wanneer, tekst or "iets"))
+        self.herinneringen.sort()
+        self._bewaar()
+        dag = "" if wanneer.date() == nu.date() else " morgen"
+        return f"Goed, ik herinner je{dag} om {wanneer.hour} uur {wanneer.minute:02d} aan {tekst}."
+
+    def lijst_herinneringen(self):
+        if not self.herinneringen:
+            return "Er staan geen herinneringen."
+        delen = [f"om {t.hour} uur {t.minute:02d} {x}" for t, x in self.herinneringen[:4]]
+        return "Ik heb deze herinneringen: " + ", en ".join(delen) + "."
+
+    def stop_herinneringen(self):
+        n = len(self.herinneringen)
+        self.herinneringen = []
+        self._bewaar()
+        return "Alle herinneringen zijn gewist." if n else "Er stonden geen herinneringen."
+
+    def _loop(self):
+        while True:
+            time.sleep(1)
+            nu = time.time()
+            if self.timer_eind and nu >= self.timer_eind:
+                self.timer_eind = None
+                for _ in range(2):
+                    self.robot.uitdrukking("verrast", 1500)
+                    self.zeg("Tring tring! De timer is klaar!")
+                    time.sleep(1.5)
+            while self.herinneringen and datetime.datetime.now() >= self.herinneringen[0][0]:
+                _, tekst = self.herinneringen.pop(0)
+                self._bewaar()
+                self.robot.api("instelling", slapen=0)
+                self.robot.uitdrukking("verrast", 2500)
+                self.zeg(f"Herinnering! {tekst}.")
+            if self.wekker and datetime.datetime.now() >= self.wekker:
+                self.wekker = None
+                self.robot.api("instelling", slapen=0)
+                self.robot.uitdrukking("enthousiast", 2500)
+                self.zeg("Goedemorgen! Het is tijd om op te staan. " + _tijd_zin())
+
+    def zet_timer(self, tekst):
+        w = tekst.split()
+        n = lees_getal(w)
+        if "kwartier" in w:
+            sec = 15 * 60
+        elif n is None:
+            sec = 60 if "minuut" in w else None
+        else:
+            sec = n if "seconden" in w else n * 60
+        if not sec:
+            return "Hoe lang moet de timer duren?"
+        self.timer_eind = time.time() + sec
+        if sec < 60:
+            return f"Timer staat op {int(sec)} seconden."
+        m = sec / 60
+        return f"Timer staat op {int(m) if m == int(m) else m} minuut." if m == 1 else f"Timer staat op {int(m) if m == int(m) else m} minuten."
+
+    def hoe_lang(self):
+        if not self.timer_eind:
+            return "Er loopt geen timer."
+        r = int(self.timer_eind - time.time())
+        m = r // 60
+        return (f"Nog {m} {'minuut' if m == 1 else 'minuten'} en {r % 60} seconden.") if r >= 60 else f"Nog {r} seconden."
+
+    def zet_wekker(self, tekst):
+        w = tekst.split()
+        n = lees_getal([x for x in w if x != "half"])
+        if not n:
+            return "Hoe laat moet ik je wekken?"
+        uur, minuut = (n - 1, 30) if "half" in w else (n, 0)
+        nu = datetime.datetime.now()
+        kand = nu.replace(hour=uur % 12 if uur != 12 else 12, minute=minuut, second=0, microsecond=0)   # wekker = ochtend
+        if kand <= nu:
+            kand += datetime.timedelta(days=1)
+        self.wekker = kand
+        return f"De wekker staat op {self.wekker.hour} uur {self.wekker.minute:02d}." if self.wekker.minute else f"De wekker staat op {self.wekker.hour} uur."
+
+
+def _tijd_zin():
+    nu = datetime.datetime.now()
+    return f"Het is {nu.hour} uur {nu.minute:02d}." if nu.minute else f"Het is precies {nu.hour} uur."
+
+
+# ---------- weer ----------
+_CODE = {0: "zonnig", 1: "vooral zonnig", 2: "half bewolkt", 3: "bewolkt", 45: "mistig", 48: "mistig met rijp",
+         51: "lichte motregen", 53: "motregen", 55: "flinke motregen", 61: "lichte regen", 63: "regen", 65: "zware regen",
+         66: "ijzel", 67: "ijzel", 71: "lichte sneeuw", 73: "sneeuw", 75: "flinke sneeuw", 77: "korrelsneeuw",
+         80: "buien", 81: "regenbuien", 82: "zware buien", 85: "sneeuwbuien", 86: "sneeuwbuien", 95: "onweer", 96: "onweer met hagel", 99: "onweer met hagel"}
+
+
+def weer(inst):
+    lat, lon = inst.get("breedtegraad", 52.1), inst.get("lengtegraad", 5.18)
+    url = (f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
+           "&current=temperature_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,precipitation_probability_max&forecast_days=1&timezone=auto")
+    try:
+        d = json.loads(urllib.request.urlopen(url, timeout=5).read())
+    except Exception:
+        return "Ik kan het weer nu niet ophalen.", "verward"
+    c, dag = d["current"], d["daily"]
+    t, code = round(c["temperature_2m"]), int(c["weather_code"])
+    regen = dag["precipitation_probability_max"][0]
+    zin = f"Het is nu {t} graden en {_CODE.get(code, 'wisselend')}. Vandaag wordt het maximaal {round(dag['temperature_2m_max'][0])} graden"
+    zin += f", met {regen} procent kans op regen." if regen else ", en het blijft droog."
+    gezicht = "blij" if code <= 2 and t >= 12 else "verdrietig" if code >= 61 else "rust"
+    return zin, gezicht
+
+
+# ---------- liedje en dansje ----------
+_LIEDJE = [(523, 300), (587, 300), (659, 300), (523, 300), (523, 300), (587, 300), (659, 300), (523, 300),
+           (659, 300), (698, 300), (784, 600), (659, 300), (698, 300), (784, 600)]   # Vader Jacob (volksliedje)
+
+
+def liedje(robot):
+    import winsound
+    robot.uitdrukking("blij", 6000)
+    for i, (f, ms) in enumerate(_LIEDJE):
+        if i % 2 == 0:
+            robot.kijk(random.choice((-10, 10)), random.choice((-5, 5)))
+        winsound.Beep(f, ms)
+    robot.kijk(0, 0)
+
+
+def dansje(robot):
+    robot.uitdrukking("enthousiast", 5000)
+    for p, k in [(-25, 5), (25, 5), (-25, -10), (25, -10), (0, 15), (0, -15), (-30, 0), (30, 0), (0, 0)]:
+        robot.kijk(p, k)
+        time.sleep(.35)
+
+
+# ---------- gezichten volgen + uit zichzelf groeten ----------
+class Gezichten:
+    """Haalt ~5x per seconde een camerabeeld van SAM, zoekt het grootste gezicht (YuNet, offline) en stuurt
+    /api/gezicht?dx=&dy= zodat SAM je aankijkt. Groet je als hij je een tijd niet gezien heeft."""
+
+    def __init__(self, robot, zeg_fn, bezig):
+        self.robot, self.zeg, self.bezig = robot, zeg_fn, bezig
+        self.pauze_tot = 0.0
+        self.laatst_gezien = 0.0
+        self.laatste_groet = 0.0
+        self.aantal = 0
+        self.ok = False
+        try:
+            import cv2  # noqa: F401
+            self.ok = True
+        except ImportError:
+            print("(gezichten volgen uit: opencv ontbreekt)")
+        if self.ok:
+            threading.Thread(target=self._loop, daemon=True).start()
+
+    def pauze(self, s=8):
+        self.pauze_tot = time.time() + s
+
+    def _loop(self):
+        import cv2
+        import numpy as np
+        det = cv2.FaceDetectorYN.create(os.path.join(HIER, "modellen", "face_detection_yunet_2023mar.onnx"), "", (320, 240), 0.75)
+        fouten = 0
+        while True:
+            try:
+                b = urllib.request.urlopen(f"http://{self.robot.adres}/foto.jpg", timeout=2).read()
+                fouten = 0
+            except Exception:
+                fouten += 1
+                time.sleep(min(10, fouten))
+                continue
+            img = cv2.imdecode(np.frombuffer(b, np.uint8), cv2.IMREAD_COLOR)
+            if img is None:
+                continue
+            h, w = img.shape[:2]
+            det.setInputSize((w, h))
+            _, f = det.detect(img)
+            if f is None or time.time() < self.pauze_tot:
+                time.sleep(.15)
+                continue
+            x, y, fw, fh = max(f, key=lambda r: r[2] * r[3])[:4]
+            dx, dy = (x + fw / 2) / w * 2 - 1, (y + fh / 2) / h * 2 - 1
+            nu = time.time()
+            weg = nu - self.laatst_gezien
+            self.laatst_gezien = nu
+            self.aantal = len(f)
+            self.robot.api("gezicht", dx=round(dx, 3), dy=round(dy, 3))
+            if weg > 30 * 60 and nu - self.laatste_groet > 30 * 60 and not self.bezig.locked():
+                self.laatste_groet = nu
+                threading.Thread(target=self._groet, args=(weg,), daemon=True).start()
+            time.sleep(.1)
+
+    def _groet(self, weg):
+        u = datetime.datetime.now().hour
+        dagdeel = "Goedemorgen" if 5 <= u < 12 else "Goedemiddag" if u < 18 else "Goedenavond" if u < 23 else "Hoi"
+        if weg > 6 * 3600:
+            zin = f"{dagdeel}! Fijn je te zien."
+        else:
+            zin = random.choice(["Hé, daar ben je weer!", f"{dagdeel}! Ik had je al gemist.", "Hoi! Ik zie je."])
+        self.zeg(zin)
+
+    def ziet_iemand(self):
+        return time.time() - self.laatst_gezien < 3
+
+
+# ---------- geluid en media op de pc (gewone Windows-toetsen, werkt ook voor YouTube in de browser) ----------
+_TOETS = {"harder": 0xAF, "zachter": 0xAE, "stil": 0xAD, "pauze": 0xB3, "volgende": 0xB0, "vorige": 0xB1}
+
+
+def volume(stap=0, stil=False):
+    """Zet het pc-volume rechtstreeks (volume.ps1). Geeft het nieuwe volume in % terug (-1 = net op stil gezet)."""
+    import subprocess
+    ps = os.path.join(os.path.dirname(os.path.abspath(__file__)), "volume.ps1")
+    arg = ["-Stil"] if stil else ["-Stap", str(stap)]
+    r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps] + arg,
+                       capture_output=True, text=True, timeout=20, creationflags=0x08000000)
+    try:
+        return int(r.stdout.strip().splitlines()[-1])
+    except Exception:
+        return None
+
+
+def media(soort, keer=1):
+    import ctypes
+    if soort in ("harder", "zachter", "stil"):
+        v = volume(stil=True) if soort == "stil" else volume((2 if soort == "harder" else -2) * keer)
+        if v is not None:
+            print("  (volume:", "stil" if v == -1 else f"{v}%", ")")
+            return
+    k = _TOETS[soort]
+    for _ in range(keer):
+        ctypes.windll.user32.keybd_event(k, 0, 0, 0)
+        ctypes.windll.user32.keybd_event(k, 0, 2, 0)
+
+
+# ---------- YouTube in de browser bedienen (16-12: mediatoets 'volgende' werkte niet in Edge; Shift+N wel) ----------
+def youtube_vooraan():
+    """Zet het browservenster met YouTube vooraan. True als gevonden."""
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.windll.user32
+    gevonden = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def zoek(h, _):
+        if u.IsWindowVisible(h):
+            n = u.GetWindowTextLengthW(h)
+            if n:
+                b = ctypes.create_unicode_buffer(n + 1)
+                u.GetWindowTextW(h, b, n + 1)
+                if "YouTube" in b.value:
+                    gevonden.append(h)
+                    return False
+        return True
+    u.EnumWindows(zoek, 0)
+    if not gevonden:
+        return False
+    h = gevonden[0]
+    if u.IsIconic(h):
+        u.ShowWindow(h, 9)
+    if u.GetForegroundWindow() != h:
+        # een onschuldige toets (F24) geeft een achtergrondprogramma het recht om een venster vooraan te zetten.
+        # NIET Alt: die zette in Edge het menu actief, waarna Shift+N niet meer bij YouTube aankwam.
+        u.keybd_event(0x87, 0, 0, 0); u.keybd_event(0x87, 0, 2, 0)
+        u.SetForegroundWindow(h)
+    time.sleep(.3)
+    return True
+
+
+def youtube_toets(soort):
+    """volgende = Shift+N, vorige = Shift+P, pauze = k (YouTube-sneltoetsen). False als er geen YouTube-venster is."""
+    import ctypes
+    u = ctypes.windll.user32
+    if not youtube_vooraan():
+        return False
+    toets = {"volgende": (0x10, 0x4E), "vorige": (0x10, 0x50), "pauze": (None, 0x4B)}[soort]
+    shift, k = toets
+    u.keybd_event(0x1B, 0, 0, 0); u.keybd_event(0x1B, 0, 2, 0)    # Esc: focus terug naar de pagina (uit menu/adresbalk)
+    time.sleep(.15)
+    if shift:
+        u.keybd_event(shift, 0, 0, 0)
+    u.keybd_event(k, 0, 0, 0); u.keybd_event(k, 0, 2, 0)
+    if shift:
+        u.keybd_event(shift, 0, 2, 0)
+    return True

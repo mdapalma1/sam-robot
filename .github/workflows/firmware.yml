@@ -1,0 +1,27 @@
+name: firmware bouwen
+on:
+  push:
+    paths: ["SAM_firmware_v2/**", ".github/workflows/firmware.yml"]
+  workflow_dispatch:
+jobs:
+  bouw:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - name: ESP32-kern en bibliotheken
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@4.0.0 || arduino-cli core install esp32:esp32
+          arduino-cli lib install "Adafruit GFX Library@2.0.1" || arduino-cli lib install "Adafruit GFX Library"
+          arduino-cli lib install "Adafruit SSD1306@2.5.18" || arduino-cli lib install "Adafruit SSD1306"
+          arduino-cli lib install "Adafruit PWM Servo Driver Library@3.0.3" || arduino-cli lib install "Adafruit PWM Servo Driver Library"
+          arduino-cli lib install "Adafruit BusIO@1.17.4"
+      - name: Compileren
+        run: arduino-cli compile --fqbn esp32:esp32:XIAO_ESP32S3:PSRAM=opi --build-path build SAM_firmware_v2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SAM_firmware_v2-bin
+          path: build/SAM_firmware_v2.ino.bin
