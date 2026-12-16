@@ -19,8 +19,9 @@ import wave
 HIER = os.path.dirname(os.path.abspath(__file__))
 SLEUTEL = os.path.join(HIER, "gemini_sleutel.txt")
 KOSTEN = os.path.join(HIER, "ai_kosten.json")
+GEHEUGEN = os.path.join(HIER, "geheugen.json")      # 17-12: vaste feiten (idee Reachy memory.py), alleen lokaal, max 60
 ACTIES = ["youtube_speel", "youtube_zoek", "youtube_nummer", "commando", "timer", "herinnering", "herinneringen_lijst",
-          "herinnering_stop", "kop", "volume", "helderheid", "oogstijl", "kijken", "internet", "programma", "dans"]
+          "herinnering_stop", "kop", "volume", "helderheid", "oogstijl", "kijken", "internet", "programma", "dans", "onthoud", "vergeet"]
 UITDRUKKINGEN = ["blij", "enthousiast", "nieuwsgierig", "verrast", "geconcentreerd", "sceptisch", "verward", "boos",
                  "verdrietig", "bezorgd", "verlegen", "liefdevol", "knipoog", "rust"]
 
@@ -51,6 +52,9 @@ Je KUNT dingen doen op Marco's computer en met je kop. Vraagt iemand daarom, zet
 - programma: een programma op de computer openen ('tekst' = kladblok, rekenmachine, verkenner, paint, instellingen,
   taakbeheer, downloads, camera, klok, agenda of mail). Andere programma's kun je niet openen; zeg dat dan eerlijk.
 - dans: een dansje doen ('tekst' = blij, robot, paniek, rondkijken of disco).
+- onthoud: een blijvend feit onthouden als iemand dat vraagt of iets persoonlijks vertelt dat later handig is
+  ('tekst' = het feit in één korte zin, bv. "Marco houdt van Céline Dion").
+- vergeet: een onthouden feit wissen ('tekst' = waar het over gaat).
 - kijken: als iemand vraagt wat je ziet, wie er is, wat iets is, hoe iets eruitziet ('vraag' = wat je moet bekijken).
   Je antwoord wordt dan vervangen door wat je op de foto ziet, dus zet in 'antwoord' alleen iets korts als "Even kijken."
 - internet: actuele dingen die je niet zeker weet (nieuws, uitslagen, weer elders, prijzen, openingstijden) ('vraag').
@@ -135,7 +139,8 @@ class AI:
         with wave.open(buf, "wb") as w:
             w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(pcm16k[: 16000 * 2 * 15])
         nu = datetime.datetime.now()
-        context = f"Het is nu {nu:%A %d %B %Y, %H:%M}." + (f" Toestand: {toestand}" if toestand else "") + (
+        feiten = self.feiten()
+        context = (f"Wat je blijvend onthouden hebt: {'; '.join(feiten)}. " if feiten else "") + f"Het is nu {nu:%A %d %B %Y, %H:%M}." + (f" Toestand: {toestand}" if toestand else "") + (
             " Eerder in dit gesprek:\n" + "\n".join(self.geschiedenis[-6:]) if self.geschiedenis else "")
         body = {
             "systemInstruction": {"parts": [{"text": PERSOONLIJKHEID + "\n" + context}]},
@@ -238,3 +243,38 @@ class AI:
         if t:
             self.geschiedenis += [f"(SAM zocht op: {vraag}) SAM: {t}"]
         return t
+
+    # ----- blijvend geheugen (feiten) -----
+    def feiten(self):
+        try:
+            with open(GEHEUGEN, encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return []
+
+    def _bewaar_feiten(self, feiten):
+        with open(GEHEUGEN, "w", encoding="utf-8") as f:
+            json.dump(feiten, f, ensure_ascii=False, indent=1)
+
+    def onthoud(self, feit):
+        f = [x for x in self.feiten() if x.lower() != (feit or "").lower()]
+        if feit:
+            f.append(feit.strip())
+        self._bewaar_feiten(f[-60:])
+
+    def vergeet(self, over):
+        woorden = [w for w in (over or "").lower().split() if len(w) > 2]
+        oud = self.feiten()
+        f = [x for x in oud if not (woorden and all(w in x.lower() for w in woorden))]
+        self._bewaar_feiten(f)
+        return len(oud) - len(f)
+
+
+def voor_de_stem(tekst):
+    """Haalt opmaak weg die de stem anders voorleest (idee Open-LLM-VTuber tts_preprocessor)."""
+    import re
+    t = re.sub(r"\[(.*?)\]\(.*?\)", r"\1", tekst or "")            # [tekst](link) -> tekst
+    t = re.sub(r"https?://\S+", "", t)
+    t = re.sub(r"[*_#`~>|]+", "", t)
+    t = re.sub("[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F]", "", t)  # emoji
+    return " ".join(t.split())

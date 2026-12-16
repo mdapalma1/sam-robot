@@ -187,7 +187,13 @@ def naar_pcm16k(wav_pad):
 
 
 def zeg(robot, tekst, stem):
+    import ai as _ai
+    tekst = _ai.voor_de_stem(tekst)
+    if not tekst:
+        return
     print("  SAM:", tekst)
+    if tekst.rstrip().endswith("?"):
+        X["vraag_open_tot"] = time.time() + 2      # SAM stelt een vraag: daarna even luisteren zonder "Sam" (idee wire-pod)
     try:
         w = maak_spraak(tekst, stem)
     except Exception as e:
@@ -531,6 +537,14 @@ def doe_ai_actie(robot, ai, a, antwoord, hoorde, stem, al_gezegd):
             robot.api("instelling", stijl=nr)
             zeg_eens(antwoord or f"Kijk, {st[nr]} oogjes.")
         return True
+    if actie == "onthoud" and a.get("tekst"):
+        ai.onthoud(a["tekst"]); print("  (onthouden:", a["tekst"], ")")
+        zeg_eens(antwoord or "Dat onthoud ik.")
+        return not al_gezegd
+    if actie == "vergeet":
+        n = ai.vergeet(a.get("tekst"))
+        zeg(robot, "Vergeten." if n else "Dat had ik niet onthouden.", stem)
+        return True
     if actie == "programma" and a.get("tekst"):
         n = extra.open_programma(a["tekst"])
         zeg(robot, (antwoord if not al_gezegd and antwoord else f"Ik open {n}.") if n else "Dat programma mag ik niet openen.", stem)
@@ -642,7 +656,7 @@ def stroom_van_pc():
 
 # ---------- hoofdlus ----------
 def main():
-    print("SAM-brein, versie 17-12 00:15 (gezichten herkennen, bevestigen bij twijfel, spraakmeter)")
+    print("SAM-brein, versie 17-12 02:00 (geheugen, dansjes, programma's, dommelen, gezichten)")
     ap = argparse.ArgumentParser()
     ap.add_argument("--pc-mic", action="store_true", help="luister via de laptop-microfoon in plaats van SAM")
     a = ap.parse_args()
@@ -667,6 +681,7 @@ def main():
     print("AI:", "aan (limiet $%.2f/maand, deze maand $%.4f)" % (X["ai"].limiet, X["ai"].deze_maand()) if X["ai"].sleutel()
           else "uit (geen gemini_sleutel.txt) - vaste commando's werken gewoon")
     X.update(start=datetime.datetime.now(), inst=inst, klok=extra.Klok(zeg_los, robot), gezichten=extra.Gezichten(robot, zeg_los, bezig))
+    X["gezichten"].dut_na = int(inst.get("dommelen_na_minuten", 20)) * 60
     print("SAM:", "versie " + str(robot.status().get("versie")) if robot.status() else "niet bereikbaar (geen probleem met --pc-mic)")
     print('Zeg "Hé Sam" en daarna een commando. Stoppen: Ctrl+C.\n')
     wakker_tot = 0.0
@@ -721,6 +736,7 @@ def main():
             if tekst == w or tekst.startswith(w + " "):
                 tekst = tekst[len(w):].strip()
                 wakker_tot = time.time() + LUISTERTIJD
+                X["gezichten"].actief()                    # 17-12: telt als bezigheid, wekt hem als hij zat te dommelen
                 robot.uitdrukking("luisteren", kop=1)      # 2.1: kopje op, ik luister
                 break
         tw = X.get("twijfel")
@@ -739,7 +755,10 @@ def main():
             wakker_tot = 0
             continue
         vervolg = False
-        if not wakker_tot and time.time() < X.get("doorluisteren_tot", 0):
+        if not wakker_tot and time.time() < X.get("vraag_open_tot", 0):
+            X["vraag_open_tot"] = 0
+            wakker_tot = time.time() + 1                 # antwoord op SAM's vraag: telt als gewoon gesprek
+        elif not wakker_tot and time.time() < X.get("doorluisteren_tot", 0):
             wakker_tot = time.time() + 1                 # vervolgzin zonder "Sam" (alleen vaste commando's, geen AI:
             vervolg = True                               #  anders reageert hij op muziek uit de laptop)
         if not wakker_tot or time.time() > wakker_tot:
@@ -771,6 +790,8 @@ def main():
                         antwoord_vrij(robot, t, inst["stem"], geluid)
                 rec.Reset()
                 X["doorluisteren_tot"] = time.time() + 6     # vervolgvraag mag zonder "Sam"
+                if X.get("vraag_open_tot", 0) > time.time() - 1:
+                    X["vraag_open_tot"] = time.time() + 8      # SAM vroeg iets: antwoord mag ook vrij (met AI)
         threading.Thread(target=doe, daemon=True).start()
 
 

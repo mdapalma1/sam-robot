@@ -117,3 +117,20 @@ Kernwoorden zijn genoeg: "kijk rechts" = "kijk naar rechts", "hoe laat" = "hoe l
 - **Bevestigen bij twijfel** (zonder AI, of als het AI-budget op is): lijkt wat je zei half op een commando (65-85/100), dan vraagt SAM "Bedoel je: ...?". Antwoord binnen 10 s "ja" of "nee", zonder "Sam".
 - Nieuwe commando's: "kijk naar boven", "kijk naar beneden".
 - **`test_brein.py`**: test zonder SAM (Windows-stem → Vosk → commando). 17-12: 14/14 goed.
+
+## 17-12: dansjes, programma's, firmware 2.2
+- **Dansjes** (StackChan dance.h): blij, robot, paniek, rondkijken, disco. "Sam, doe de robot dans", "Sam, paniek!", "Sam, kijk eens rond", "Sam, doe een disco dansje". De AI kan ook kiezen (actie `dans`).
+- **Programma's openen** (Xiaozhi "PC desktop operation"), alleen een vaste lijst: notities (Kladblok), rekenmachine, verkenner, paint, instellingen, downloads, agenda, camera, klok, mail. "Sam, open notities". Andere programma's weigert hij.
+- **Fuzzy strenger**: "open" alleen werd eerst "open youtube". Nu telt ook de woordvolgorde mee.
+- Alle woorden in de commando's bestaan in het Vosk-model. "kladblok", "robotdans" en "taakbeheer" bestaan niet en zijn vervangen. `test_brein.py`: 19/19.
+- **Firmware 2.2** (via GitHub gebouwd, NOG NIET op SAM, want SAM staat uit):
+  - de ogen dwalen af en toe een beetje af, zonder dat de kop beweegt (StackChan idle_expression);
+  - `/api/tekst?t=...&ms=...`: tekst op het scherm. Het brein gebruikt dit om de laatste 10 s van de timer af te tellen, en bij "hoe lang nog" (mm:ss).
+
+## 17-12 nacht, ronde 2 (ideeën uit 9 andere open-source projecten; nog niet met SAM getest)
+- **Blijvend geheugen** (Reachy Mini `memory.py`): "Sam, onthoud dat ik van Céline Dion houd" → de AI bewaart het feit (max 60) in `geheugen.json` (alleen lokaal, staat in .gitignore) en krijgt het bij elke vraag mee. "Sam, vergeet dat van Céline Dion" wist het.
+- **Stemfilter** (Open-LLM-VTuber `tts_preprocessor`): sterretjes, links en emoji worden niet meer voorgelezen.
+- **Doorluisteren na een vraag** (wire-pod `newVoiceRequest`): eindigt SAM met een vraag, dan mag je 8 s antwoorden zonder "Sam", ook met de AI.
+- **Dommelen** (Reachy Mini): 20 min niemand gezien of gehoord → SAM valt zelf in slaap. Een gezicht of "Sam" wekt hem. Instellen met `"dommelen_na_minuten"` in instellingen.json (0 = nooit). "Ga slapen" blijft slapen tot "word wakker".
+- **Firmware 2.2**, nog een stap: het oog aan de kant waar hij heen kijkt wordt tot 18 % groter (idee RoboEyes "curiosity", zelf gebouwd, GPL-code niet gebruikt). Uitzetten: `/instelling?nieuwsgierig=0`.
+- Lijst van alle projecten en wat ze hebben: `Downloads\SAM\documenten\opensource_functies_ronde2_17-12.md`.

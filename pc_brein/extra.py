@@ -242,6 +242,9 @@ class Gezichten:
         self.laatst_gezien = 0.0
         self.laatste_groet = 0.0
         self.aantal = 0
+        self.dut_na = 20 * 60                       # 17-12: na zoveel s zonder gezicht en zonder praten gaat hij dommelen (0 = nooit)
+        self.laatst_actief = time.time()
+        self.dommelt = False                        # alleen True als hij ZELF in slaap viel (dan wekt een gezicht hem)
         self.wie, self.wie_tijd = None, 0.0          # 16-12: herkend gezicht (SFace), alleen lokaal bewaard
         self.leren = None                            # (naam, [kenmerken], eindtijd) tijdens "onthoud mijn gezicht"
         self.bekenden = self._lees_bekenden()
@@ -328,6 +331,7 @@ class Gezichten:
             det.setInputSize((w, h))
             _, f = det.detect(img)
             if f is None or time.time() < self.pauze_tot:
+                self._misschien_dommelen()
                 time.sleep(.15)
                 continue
             groot = max(f, key=lambda r: r[2] * r[3])
@@ -342,6 +346,9 @@ class Gezichten:
             nu = time.time()
             weg = nu - self.laatst_gezien
             self.laatst_gezien = nu
+            if self.dommelt:                          # iemand komt kijken: wakker worden (idee Reachy Mini: slaap na inactiviteit)
+                self.dommelt = False
+                self.robot.api("instelling", slapen=0)
             self.aantal = len(f)
             self.robot.api("gezicht", dx=round(dx, 3), dy=round(dy, 3))
             if weg > 30 * 60 and nu - self.laatste_groet > 30 * 60 and not self.bezig.locked():
@@ -363,6 +370,21 @@ class Gezichten:
         else:
             zin = random.choice(["Hé, daar ben je weer!", f"{dagdeel}! Ik had je al gemist.", "Hoi! Ik zie je."])
         self.zeg(zin)
+
+    def actief(self):
+        """Het brein hoorde iets voor SAM: telt als bezigheid, en wekt hem als hij zelf was gaan dommelen."""
+        self.laatst_actief = time.time()
+        if self.dommelt:
+            self.dommelt = False
+            self.robot.api("instelling", slapen=0)
+
+    def _misschien_dommelen(self):
+        nu = time.time()
+        stil = nu - max(self.laatst_gezien, self.laatst_actief)
+        if self.dut_na and not self.dommelt and stil > self.dut_na and not self.bezig.locked():
+            self.dommelt = True
+            print("  (SAM dommelt in: al", int(stil // 60), "minuten niemand gezien of gehoord)")
+            self.robot.api("instelling", slapen=1)
 
     def ziet_iemand(self):
         return time.time() - self.laatst_gezien < 3

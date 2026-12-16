@@ -87,6 +87,7 @@ class Ogen {
   bool glans = false;              // zwarte pupil in elk oog (alleen gevulde stijlen), beweegt mee met de kijkrichting
   String versiering = "";          // plaatje over de ogen: hart, ader, zweet, duizelig, blos (zoals StackChan-decorators)
   uint32_t versieringTot = 0;
+  bool nieuwsgierig = true;        // 2.2: oog aan de kant waar hij heen kijkt wordt iets groter (idee RoboEyes 'curiosity', zelf gebouwd)
   bool ademen = true;              // ogen gaan heel licht op en neer (StackChan 'breath')
   float pupilX = 0, pupilY = 0;    // -1..1, gezet vanuit de kijkrichting van SAM               // mondje als losse laag (niet bij kaomoji: die heeft er zelf een)                   // 0 = SAM (vloeiend), 1..7 = stijlen uit SAM Studio (vooraf getekend)
 
@@ -119,8 +120,13 @@ class Ogen {
     scherm.clearDisplay();
     bool mondAan = mondActief();
     float cx = 64 + kijkX, cy = 32 + kijkY + adem - (mondAan ? 7 : 0), sc = grootte * puls * (mondAan ? .8f : 1.0f);
-    tekenOog(g.a, cx - 26 * sc, cy, sc, blink);
-    tekenOog(g.b, cx + 26 * sc, cy, sc, blink);
+    float nl = 1, nr = 1;
+    if (nieuwsgierig) {
+      nl += 0.18f * fmaxf(0, fminf(1, -kijkX / 16.0f));
+      nr += 0.18f * fmaxf(0, fminf(1, kijkX / 16.0f));
+    }
+    tekenOog(g.a, cx - 26 * sc, cy, sc * nl, blink);
+    tekenOog(g.b, cx + 26 * sc, cy, sc * nr, blink);
     if (glans && blink < .5f) tekenGlans();
     if (mondAan) tekenMond(nu);
     tekenVersiering(nu);

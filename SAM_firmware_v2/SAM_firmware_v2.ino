@@ -450,7 +450,7 @@ String statusJson() {
   s += "\"leven\":" + jb(leven) + ",\"slapen\":" + jb(slapen) + ",\"geluid\":" + jb(geluidAan) + ",\"volume\":" + String(volume) + ",";
   s += "\"gezichtMs\":" + String(laatsteGezicht ? millis() - laatsteGezicht : 999999) + ",";
   s += "\"camVolgen\":" + jb(camVolgen) + ",\"micReageren\":" + jb(micReageren) + ",\"camSpiegel\":" + jb(camSpiegel) + ",\"camOmkeren\":" + jb(camOmkeren) + ",";
-  s += "\"helder\":" + String(helder) + ",\"ademen\":" + jb(ogen.ademen) + ",";
+  s += "\"helder\":" + String(helder) + ",\"ademen\":" + jb(ogen.ademen) + ",\"nieuwsgierig\":" + jb(ogen.nieuwsgierig) + ",";
   s += "\"mond\":" + jb(ogen.mond) + ",\"glans\":" + jb(ogen.glans) + ",";
   s += "\"stijl\":" + String(ogen.stijl) + ",\"stijlen\":[";
   for (int i = 0; i < AANTAL_STIJLEN; i++) { if (i) s += ","; s += "\""; s += STIJL_NAAM[i]; s += "\""; }
@@ -576,6 +576,7 @@ void webRoutes() {
     if (server.hasArg("stijl")) { ogen.stijl = constrain(server.arg("stijl").toInt(), 0, AANTAL_STIJLEN - 1); prefs.putInt("stijl", ogen.stijl); ogen.knipper(); }
     if (server.hasArg("helder")) { zetHelder(constrain(server.arg("helder").toInt(), 0, 100)); prefs.putInt("helder", helder); }
     if (server.hasArg("ademen")) { ogen.ademen = server.arg("ademen") == "1"; prefs.putBool("ademen", ogen.ademen); }
+    if (server.hasArg("nieuwsgierig")) { ogen.nieuwsgierig = server.arg("nieuwsgierig") == "1"; prefs.putBool("nieuwsg", ogen.nieuwsgierig); }
     if (server.hasArg("volume")) { volume = constrain(server.arg("volume").toInt(), 0, 100); prefs.putInt("volume", volume); }
     if (server.hasArg("slapen")) gaSlapen(server.arg("slapen") == "1");
     if (server.hasArg("trimPan")) { trimPan = constrain(server.arg("trimPan").toFloat(), -20, 20); prefs.putFloat("trimPan", trimPan); }
@@ -700,6 +701,7 @@ void setup() {
   ogen.mond = prefs.getBool("mond", false);
   ogen.glans = prefs.getBool("glans", false);
   ogen.ademen = prefs.getBool("ademen", true);
+  ogen.nieuwsgierig = prefs.getBool("nieuwsg", true);
   helder = prefs.getInt("helder", 100);
   trimKantel = prefs.getFloat("trimKantel", 0);
 
