@@ -139,3 +139,16 @@ Kernwoorden zijn genoeg: "kijk rechts" = "kijk naar rechts", "hoe laat" = "hoe l
 - **Karakters** (Reachy Mini profiles): "Sam, wees eens grappig" / "wees eens rustig" / "wees een butler" / "wees een piraat" / "praat als voor een kind" / "doe weer gewoon". De keuze blijft bewaard in `karakter.txt` (lokaal), en de AI past zijn toon aan. Vaste commando's blijven hetzelfde.
 - **Firmware 2.2**: een denkwolkje met drie puntjes tijdens het nadenken, en een draaiende wereldbol rechtsboven tijdens het opzoeken op internet (idee maxheadbox, zelf getekend).
 - `test_brein.py`: 22/22.
+
+## 17-12: KLAP (nog niet met SAM getest)
+- Een **harde knal** in de kamer, of **"Sam, boem!"** / "pats" / "kaboem" / "bam":
+  - een witte flits;
+  - **barsten in het glas** vanuit een inslagpunt;
+  - **één oog wordt dik**, het andere knijpt half dicht;
+  - de kop klapt weg;
+  - draaiende sterretjes;
+  - na 6,5 s gaan de barsten weg en zit er een **pleister** op die plek;
+  - na 10 s is hij hersteld.
+  Bij "boem" zegt het brein er iets bij ("Au! Wat was dat?").
+- Firmware: `/api/klap`. In de status staat `klappen` (aantal).
+- De drempel voor "harde knal" (30× achtergrond en > 6000) is een gok en moet met SAM worden afgesteld. Hoogstens 1 klap per 15 s. Uit met micReageren.

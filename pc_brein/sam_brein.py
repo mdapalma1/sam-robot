@@ -72,6 +72,7 @@ COMMANDO.update({
     "open mijn downloads": ("app:downloads", "Ik open je downloads."), "open de agenda": ("app:agenda", "Ik open je agenda."),
     "doe de robot dans": ("dans:robot", None), "dans als een robot": ("dans:robot", None), "doe een blij dansje": ("dans:blij", None), "kijk eens rond": ("dans:rondkijken", None),
     "paniek": ("dans:paniek", "Help help help!"),
+    "boem": ("klap:", None), "pats": ("klap:", None), "kaboem": ("klap:", None), "bam": ("klap:", None),
     "wees eens grappig": ("karakter:grappig", "Oké, ik ga grappig doen. Hou je vast!"),
     "wees eens rustig": ("karakter:rustig", "Goed. Ik doe rustig."),
     "wees een butler": ("karakter:butler", "Zeker, meneer. Tot uw dienst."),
@@ -363,6 +364,12 @@ def voer_uit(robot, zin, stem):
         robot.uitdrukking("knipoog" if naam != "stil" else "verlegen", 1200)
     elif soort == "app":
         extra.open_programma(rest)
+    elif soort == "klap":                       # 2.2: hij "krijgt een klap": barsten, dik oog, pleister
+        X["gezichten"].pauze(9)
+        robot.api("klap")
+        time.sleep(1.4)
+        zeg(robot, random.choice(["Au! Wat was dat?", "Auw, mijn glas!", "Hé! Wie gooide dat?", "Oei... ik zie sterretjes.",
+                                  "Dat ging hard. Heeft iemand een pleister?"]), stem)
     elif soort == "karakter":
         if X.get("ai"):
             X["ai"].zet_karakter(rest)
@@ -558,6 +565,11 @@ def doe_ai_actie(robot, ai, a, antwoord, hoorde, stem, al_gezegd):
         n = extra.open_programma(a["tekst"])
         zeg(robot, (antwoord if not al_gezegd and antwoord else f"Ik open {n}.") if n else "Dat programma mag ik niet openen.", stem)
         return True
+    if actie == "klap":
+        X["gezichten"].pauze(9)
+        robot.api("klap"); time.sleep(1.4)
+        zeg_eens(antwoord or "Au!")
+        return True
     if actie == "karakter":
         ok = ai.zet_karakter((a.get("tekst") or "").lower().strip())
         zeg_eens(antwoord or ("Goed, zo doe ik het." if ok else "Dat karakter ken ik niet."))
@@ -669,7 +681,7 @@ def stroom_van_pc():
 
 # ---------- hoofdlus ----------
 def main():
-    print("SAM-brein, versie 17-12 03:00 (karakters, denkwolkje, geheugen, dansjes, dommelen)")
+    print("SAM-brein, versie 17-12 04:00 (klap/boem, karakters, denkwolkje, geheugen, dansjes)")
     ap = argparse.ArgumentParser()
     ap.add_argument("--pc-mic", action="store_true", help="luister via de laptop-microfoon in plaats van SAM")
     a = ap.parse_args()

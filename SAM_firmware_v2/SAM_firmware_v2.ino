@@ -171,7 +171,8 @@ bool speelNaam(const String &n) {
 
 // ---------------------------------------------------------------- microfoon (eigen taak)
 volatile float micNiveau = 0, micVloer = 200;   // RMS van het laatste blokje en het achtergrondniveau
-volatile bool micKnal = false, micPraat = false;
+volatile bool micKnal = false, micPraat = false, micDreun = false;
+uint32_t klapTerug = 0, klapLaatst = 0; int klappen = 0;
 // microfoonstroom naar het pc-brein (poort 81)
 #include <freertos/stream_buffer.h>
 StreamBufferHandle_t micStroom = nullptr;
@@ -224,6 +225,7 @@ void micTaak(void *) {
     else micVloer = micVloer * 0.9995f + rms * 0.0005f;
     if (micVloer < 30) micVloer = 30;
     if (rms > micVloer * 10 && rms > 1500) micKnal = true;                     // klap, deur, kuch
+    if (rms > micVloer * 30 && rms > 6000) micDreun = true;                    // 2.2: echt harde knal (drempel nog afstellen)
     if (rms > micVloer * 2.5f) { if (!luidSinds) luidSinds = nu; if (nu - luidSinds > 350) micPraat = true; }
     else luidSinds = 0;
   }
@@ -349,6 +351,14 @@ void zetUitdrukking(const String &e, uint32_t duurMs = 0) {
   ogen.zet(e);
   terugNaarRust = duurMs ? millis() + duurMs : 0;
 }
+void krijgKlap() {                               // 2.2: flits, barsten, dik oog, kop klapt weg, duizelig; daarna 3,5 s een pleister
+  klapLaatst = millis(); klappen++;
+  ogen.startKlap();
+  zetUitdrukking("verward", 6500);               // geeft vanzelf de draaiende sterretjes
+  kijkNaar(pan - ogen.klapKant * 22, KANTEL_MAX);
+  klapTerug = millis() + 450;
+  volgendeBlik = millis() + 9000;
+}
 void gaSlapen(bool aan) {
   slapen = aan;
   if (aan) {
@@ -374,6 +384,11 @@ void leef(uint32_t nu) {
   if (terugNaarRust && nu >= terugNaarRust) { terugNaarRust = 0; if (!slapen) ogen.zet("rust"); }
 
   // microfoon
+  if (micDreun) {                                // 2.2: harde knal = hij "krijgt een klap"
+    micDreun = false; micKnal = false;
+    if (micReageren && !slapen && nu - klapLaatst > 15000) krijgKlap();
+  }
+  if (klapTerug && nu >= klapTerug) { klapTerug = 0; kijkNaar(pan * .4f, -4); }
   if (micKnal) {
     micKnal = false;
     if (micReageren) {
@@ -450,7 +465,7 @@ String statusJson() {
   s += "\"leven\":" + jb(leven) + ",\"slapen\":" + jb(slapen) + ",\"geluid\":" + jb(geluidAan) + ",\"volume\":" + String(volume) + ",";
   s += "\"gezichtMs\":" + String(laatsteGezicht ? millis() - laatsteGezicht : 999999) + ",";
   s += "\"camVolgen\":" + jb(camVolgen) + ",\"micReageren\":" + jb(micReageren) + ",\"camSpiegel\":" + jb(camSpiegel) + ",\"camOmkeren\":" + jb(camOmkeren) + ",";
-  s += "\"helder\":" + String(helder) + ",\"ademen\":" + jb(ogen.ademen) + ",\"nieuwsgierig\":" + jb(ogen.nieuwsgierig) + ",";
+  s += "\"helder\":" + String(helder) + ",\"ademen\":" + jb(ogen.ademen) + ",\"nieuwsgierig\":" + jb(ogen.nieuwsgierig) + ",\"klappen\":" + String(klappen) + ",";
   s += "\"mond\":" + jb(ogen.mond) + ",\"glans\":" + jb(ogen.glans) + ",";
   s += "\"stijl\":" + String(ogen.stijl) + ",\"stijlen\":[";
   for (int i = 0; i < AANTAL_STIJLEN; i++) { if (i) s += ","; s += "\""; s += STIJL_NAAM[i]; s += "\""; }
@@ -557,6 +572,7 @@ void webRoutes() {
     if (nieuw) zetUitdrukking("blij", 1200);
     ok();
   });
+  server.on("/api/klap", HTTP_GET, []() { krijgKlap(); ok(); });   // 2.2: zelfde als een harde knal
   server.on("/api/tekst", HTTP_GET, []() {         // 2.2: korte tekst op het scherm (timer, wat hij verstond ...)
     ogen.zetTekst(server.arg("t"), server.hasArg("ms") ? server.arg("ms").toInt() : 3000); ok();
   });

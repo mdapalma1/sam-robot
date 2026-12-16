@@ -98,6 +98,63 @@ class Ogen {
   }
   void knipper() { if (knipStart == 0) knipStart = millis(); }
 
+  // 2.2: KLAP — hij krijgt een knal: flits, barsten in het glas, één oog dik, daarna een pleister
+  uint32_t klapStart = 0;
+  int8_t klapX = 0, klapY = 0, klapKant = 0;      // inslagpunt en welk oog dik wordt (-1 links, 1 rechts)
+  uint8_t barstN = 0;
+  int8_t barst[44][4];                            // lijnstukjes x0,y0,x1,y1
+  static const uint32_t KLAP_BARST = 6500, KLAP_EIND = 10000;
+  void startKlap() {
+    klapStart = millis(); if (!klapStart) klapStart = 1;
+    klapKant = random(2) ? 1 : -1;
+    klapX = 64 + klapKant * random(14, 40); klapY = random(14, 46);
+    barstN = 0;
+    int stralen = random(5, 8);
+    for (int s = 0; s < stralen && barstN < 40; s++) {
+      float h = s * (2 * PI / stralen) + random(-30, 31) / 100.0f;
+      float x = klapX, y = klapY;
+      int stukken = random(3, 6);
+      for (int i = 0; i < stukken && barstN < 44; i++) {
+        h += random(-45, 46) / 100.0f;
+        float l = random(6, 15);
+        float nx = x + cosf(h) * l, ny = y + sinf(h) * l * .8f;
+        barst[barstN][0] = constrain((int)x, 0, 127); barst[barstN][1] = constrain((int)y, 0, 63);
+        barst[barstN][2] = constrain((int)nx, 0, 127); barst[barstN][3] = constrain((int)ny, 0, 63);
+        barstN++;
+        if (i == 1 && barstN < 44 && random(2)) {         // zijtakje
+          float th = h + (random(2) ? .9f : -.9f), tl = random(5, 10);
+          barst[barstN][0] = constrain((int)nx, 0, 127); barst[barstN][1] = constrain((int)ny, 0, 63);
+          barst[barstN][2] = constrain((int)(nx + cosf(th) * tl), 0, 127); barst[barstN][3] = constrain((int)(ny + sinf(th) * tl * .8f), 0, 63);
+          barstN++;
+        }
+        x = nx; y = ny;
+      }
+    }
+  }
+  bool klapBezig() { return klapStart && millis() - klapStart < KLAP_EIND; }
+  float klapDik(uint32_t nu) {                    // hoeveel groter het dikke oog is (zwelt op, zakt langzaam terug)
+    if (!klapBezig()) return 0;
+    uint32_t t = nu - klapStart;
+    if (t < 300) return .35f * t / 300.0f;
+    if (t < 6000) return .35f;
+    return .35f * (1 - (t - 6000) / 4000.0f);
+  }
+  void tekenKlap(uint32_t nu) {
+    if (!klapStart) return;
+    uint32_t t = nu - klapStart;
+    if (t >= KLAP_EIND) { klapStart = 0; return; }
+    if (t < 120) { scherm.fillScreen(SSD1306_WHITE); return; }      // flits
+    if (t < KLAP_BARST) {
+      for (int i = 0; i < barstN; i++) scherm.drawLine(barst[i][0], barst[i][1], barst[i][2], barst[i][3], SSD1306_INVERSE);
+      scherm.fillCircle(klapX, klapY, 2, SSD1306_INVERSE);          // het inslagpuntje
+    } else {                                                         // pleister op de plek van de inslag
+      int x = klapX, y = klapY;
+      scherm.fillRoundRect(x - 11, y - 4, 23, 9, 3, SSD1306_BLACK);
+      scherm.drawRoundRect(x - 11, y - 4, 23, 9, 3, SSD1306_WHITE);
+      scherm.drawRect(x - 4, y - 3, 9, 7, SSD1306_WHITE);
+      for (int i = -1; i <= 1; i++) { scherm.drawPixel(x - 8, y + i * 2, SSD1306_WHITE); scherm.drawPixel(x + 8, y + i * 2, SSD1306_WHITE); }
+    }
+  }
   String tekst = "";               // 2.2: korte tekst in plaats van de ogen
   uint32_t tekstTot = 0;
   void zetTekst(const String &t, uint32_t ms) { tekst = t.substring(0, 40); tekstTot = millis() + constrain(ms, 300u, 15000u); }
@@ -125,8 +182,14 @@ class Ogen {
       nl += 0.18f * fmaxf(0, fminf(1, -kijkX / 16.0f));
       nr += 0.18f * fmaxf(0, fminf(1, kijkX / 16.0f));
     }
-    tekenOog(g.a, cx - 26 * sc, cy, sc * nl, blink);
-    tekenOog(g.b, cx + 26 * sc, cy, sc * nr, blink);
+    float dik = klapDik(nu);                     // 2.2: dik oog na een klap (het andere knijpt half dicht)
+    float bl = blink, br = blink;
+    if (dik > 0) {
+      if (klapKant < 0) { nl += dik; bl = fmaxf(blink, .3f); br = fmaxf(blink, .45f); }
+      else { nr += dik; br = fmaxf(blink, .3f); bl = fmaxf(blink, .45f); }
+    }
+    tekenOog(g.a, cx - 26 * sc, cy, sc * nl, bl);
+    tekenOog(g.b, cx + 26 * sc, cy, sc * nr, br);
     if (glans && blink < .5f) tekenGlans();
     if (mondAan) tekenMond(nu);
     tekenVersiering(nu);
@@ -136,6 +199,7 @@ class Ogen {
       scherm.setCursor(108, 10 - f * 3); scherm.print("z");
       if (f > 0) { scherm.setCursor(116, 4 - f); scherm.print("z"); }
     }
+    tekenKlap(nu);
     if (tonen) scherm.display();
   }
 
@@ -301,6 +365,7 @@ class Ogen {
       scherm.setCursor(108, 10 - fz * 3); scherm.print("z");
       if (fz > 0) { scherm.setCursor(116, 4 - fz); scherm.print("z"); }
     }
+    tekenKlap(nu);
   }
   Gezicht van = vormVan("rust"), naar = vormVan("rust");
   uint32_t morphStart = 0, knipStart = 0;
