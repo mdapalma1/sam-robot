@@ -193,9 +193,9 @@ class Ogen {
       scherm.drawLine(14 + dx, y + 6, 2 + dx, y + 2, W); scherm.drawLine(114 + dx, y + 6, 126 + dx, y + 2, W);
     } else if (effect == "traan") {                                     // traan die langs de wang loopt
       int y = 40 + (int)((t / 45) % 24);
-      scherm.fillCircle(40, y + 3, 2, W); scherm.fillTriangle(38, y + 2, 42, y + 2, 40, y - 3, W);
+      scherm.fillCircle(40, y + 4, 3, W); scherm.fillTriangle(37, y + 3, 43, y + 3, 40, y - 4, W);
     } else if (effect == "zucht" && t > 1500 && t < 2600) {
-      scherm.setTextSize(1); scherm.setTextColor(W); scherm.setCursor(84, 2); scherm.print("pfff");
+      scherm.setTextSize(1); scherm.setTextColor(W); scherm.setCursor(100, 55); scherm.print("pfff");
     }
   }
   // 2.2: KLAP — hij krijgt een knal: flits, barsten in het glas, één oog dik, daarna een pleister
@@ -235,9 +235,9 @@ class Ogen {
   float klapDik(uint32_t nu) {                    // hoeveel groter het dikke oog is (zwelt op, zakt langzaam terug)
     if (!klapBezig()) return 0;
     uint32_t t = nu - klapStart;
-    if (t < 300) return .35f * t / 300.0f;
-    if (t < 6000) return .35f;
-    return .35f * (1 - (t - 6000) / 4000.0f);
+    if (t < 300) return .22f * t / 300.0f;
+    if (t < 6000) return .22f;
+    return .22f * (1 - (t - 6000) / 4000.0f);
   }
   void tekenKlap(uint32_t nu) {
     if (!klapStart) return;
