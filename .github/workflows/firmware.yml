@@ -3,6 +3,8 @@ on:
   push:
     paths: ["SAM_firmware_v2/**", ".github/workflows/firmware.yml"]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   bouw:
     runs-on: ubuntu-latest
@@ -25,3 +27,11 @@ jobs:
         with:
           name: SAM_firmware_v2-bin
           path: build/SAM_firmware_v2.ino.bin
+      - name: Nieuwste firmware als downloadbaar bestand (release "firmware-nieuwste")
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: firmware-nieuwste
+          name: Firmware (nieuwste bouw)
+          body: Automatisch gebouwd uit SAM_firmware_v2. Uploaden via http://sam.local/update.
+          prerelease: true
+          files: build/SAM_firmware_v2.ino.bin
