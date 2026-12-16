@@ -60,7 +60,8 @@ COMMANDO = {
     "stop": ("uitdr:rust", None),
 }
 sys.path.insert(0, HIER)
-import extra  # noqa: E402  (gezichten, timer, wekker, weer, liedje, groeten)
+import extra  # noqa: E402
+import luisteren  # noqa: E402  (spraakmeter, fuzzy commando's)  (gezichten, timer, wekker, weer, liedje, groeten)
 COMMANDO.update({
     # websites en apps op de pc openen (in je standaardbrowser)
     "open youtube": ("open:https://www.youtube.com", "Ik open YouTube."),
@@ -300,6 +301,8 @@ def zoek_commando(tekst):
         kern = set(zin.split()) - VULWOORDEN or set(zin.split())
         if kern <= gezegd and len(kern) > score:
             beste, score = zin, len(kern)
+    if not beste:                                   # 16-12: fuzzy (rapidfuzz), bv. andere woordvolgorde
+        beste = luisteren.lijkt_op(tekst, COMMANDO)
     return beste
 
 
@@ -523,6 +526,8 @@ def antwoord_vrij(robot, tekst, stem, geluid=b""):
     if ai and ai.sleutel() and len(geluid) > RATE * 2 * 0.4:
         robot.uitdrukking("denken", 8000)
         ai.commando_lijst = sorted(COMMANDO)
+        if X.get("knipmeter"):
+            geluid = luisteren.alleen_spraak(geluid, X["knipmeter"])
         gehoord, antwoord, uitdr = ai.vraag(geluid, toestand(robot))
         if gehoord:
             print("  AI hoorde:", gehoord)
@@ -590,7 +595,7 @@ def stroom_van_pc():
 
 # ---------- hoofdlus ----------
 def main():
-    print("SAM-brein, versie 16-12 20:00 (eigen Edge-venster, echte klik op Overslaan, volume direct)")
+    print("SAM-brein, versie 16-12 23:30 (spraakmeter, fuzzy commando's, camera, internet, herinneringen)")
     ap = argparse.ArgumentParser()
     ap.add_argument("--pc-mic", action="store_true", help="luister via de laptop-microfoon in plaats van SAM")
     a = ap.parse_args()
@@ -620,11 +625,19 @@ def main():
     wakker_tot = 0.0
     bron = stroom_van_pc() if a.pc_mic else stroom_van_sam(inst["robot"], inst.get("versterking", 20))
     zin_geluid = bytearray()             # het geluid van de zin die nu gezegd wordt (voor de AI)
+    meter = luisteren.Spraakmeter() if inst.get("spraakmeter", True) else None
+    X["knipmeter"] = luisteren.Spraakmeter() if meter and meter.ok else None
+    print("Spraakmeter:", "aan (negeert ruis en muziek zonder stem)" if meter and meter.ok else "uit")
+    spraak_stukken = 0                   # hoeveel stukjes van 32 ms in deze zin echt spraak waren
     for blok in bron:
         if bezig.locked():
-            zin_geluid.clear()
+            zin_geluid.clear(); spraak_stukken = 0
+            if meter and meter.ok:
+                meter.reset()
             continue                      # niet naar onszelf luisteren terwijl SAM praat
         zin_geluid += blok
+        if meter and meter.ok:
+            spraak_stukken += sum(p > 0.4 for p in meter.kansen(blok))
         vrij = X.get("vrij")
         if vrij:                                  # één zin vrij verstaan (zoekopdracht)
             if time.time() > vrij["tot"] + 6:
@@ -633,7 +646,7 @@ def main():
             if not rec_vrij.AcceptWaveform(blok):
                 continue
             vrije_tekst = json.loads(rec_vrij.Result()).get("text", "").strip()
-            stuk = bytes(zin_geluid); zin_geluid.clear()
+            stuk = bytes(zin_geluid); zin_geluid.clear(); spraak_stukken = 0
             if not vrije_tekst and len(stuk) < RATE * 2 * .6:
                 continue
             X["vrij"] = None; rec_vrij.Reset(); rec.Reset()
@@ -647,6 +660,10 @@ def main():
             continue
         ruw = json.loads(rec.Result()).get("text", "")
         stuk = bytes(zin_geluid); zin_geluid.clear()
+        was_spraak, spraak_stukken = spraak_stukken, 0
+        if meter and meter.ok and ruw.strip() and was_spraak < 5:      # < 0,16 s echte stem: ruis of muziek
+            print("  (genegeerd, geen stem gehoord:", ruw, ")")
+            continue
         onbekend = "[unk]" in ruw
         tekst = " ".join(ruw.replace("[unk]", " ").split())
         if not tekst and not (wakker_tot and onbekend):

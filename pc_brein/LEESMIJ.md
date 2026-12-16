@@ -94,3 +94,14 @@ Kernwoorden zijn genoeg: "kijk rechts" = "kijk naar rechts", "hoe laat" = "hoe l
 - helderheid (`/api/instelling?helder=0..100`) en ademen aan/uit (`ademen=0/1`).
 - Versie 2.0 staat in `../vervallen/SAM_firmware_v2_0_backup_16-12`.
 - Lokaal compileren lukt niet meer: Slim app-beheer blokkeert `arduino-cli.exe` (NIET uitzetten). Bouwen gebeurt nu op GitHub: github.com/mdapalma1/sam-robot. Elke push bouwt de firmware; het nieuwste .bin staat onder Releases "firmware-nieuwste". 16-12 20:55: 2.1 via OTA op SAM gezet, status OK.
+
+## 16-12 nacht: beter luisteren (`luisteren.py`)
+- **Spraakmeter** (Silero VAD, `modellen/silero_vad.onnx`, MIT, 2 MB, via onnxruntime). Herkent Vosk iets terwijl er minder dan 0,16 s echte stem in zat, dan negeert het brein dat ("genegeerd, geen stem gehoord"). Dat helpt tegen muziek en geruis. Naar Gemini gaat alleen het gesproken deel (stilte ervoor en erna eraf, dus goedkoper).
+  - Getest: stilte 0,04, ruis 0,11, computerstem 1,00; 80x sneller dan echt.
+  - NIET getest met SAM's eigen microfoon (SAM stond uit). Hoort hij je niet meer? Zet `"spraakmeter": false` in `instellingen.json`.
+  - Downloaden: https://github.com/snakers4/silero-vad/raw/master/src/silero_vad/data/silero_vad.onnx naar `modellen/`.
+- **Fuzzy commando's** (rapidfuzz): "kijk links" → "kijk naar links", "geluid wat harder" → "geluid harder", andere woordvolgorde mag. Drempel 86/100.
+- **Niet gelukt, geblokkeerd door Slim app-beheer** (ongetekende DLL's, beveiliging NIET uitzetten):
+  - ruisfilter RNNoise (`pyrnnoise`);
+  - openWakeWord (heeft scikit-learn nodig). Een eigen "Sam"-model moet daarnaast getraind worden (Colab-notebook van openWakeWord). Wekwoord blijft dus Vosk.
+- Geïnstalleerd in de x64-Python: rapidfuzz, onnxruntime, openwakeword, pyrnnoise (de laatste twee werken niet, zie hierboven).
