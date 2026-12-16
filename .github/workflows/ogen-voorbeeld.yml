@@ -17,9 +17,10 @@ jobs:
       - name: Compileren en draaien
         working-directory: simulator
         run: |
-          g++ -std=c++17 -O1 -Ishim -o sim sim.cpp
-          mkdir -p beelden && ./sim
-          python3 maak_gifs.py beelden voorbeeld
+          mkdir -p beelden voorbeeld
+          (g++ -std=c++17 -O1 -Ishim -o sim sim.cpp 2>&1 | head -80) > voorbeeld/bouwverslag.txt
+          ./sim >> voorbeeld/bouwverslag.txt 2>&1 || echo "SIMULATOR MISLUKT" >> voorbeeld/bouwverslag.txt
+          python3 maak_gifs.py beelden voorbeeld >> voorbeeld/bouwverslag.txt 2>&1 || true
           cd voorbeeld && zip -q ../ogen-voorbeeld.zip *
       - uses: softprops/action-gh-release@v2
         with:
