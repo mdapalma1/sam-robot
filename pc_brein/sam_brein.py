@@ -177,7 +177,51 @@ $b=New-Object byte[] $n;$r.ReadBytes($b);[IO.File]::WriteAllBytes($args[1],$b)
 """
 
 
+_PS_LUS = _PS.replace("$st=Wacht ($s.SynthesizeTextToStreamAsync([IO.File]::ReadAllText($args[0],[Text.Encoding]::UTF8)))",
+                      "while($true){$regel=[Console]::In.ReadLine();if($regel -eq $null){break};$d=$regel.Split([char]9);try{" +
+                      "$st=Wacht ($s.SynthesizeTextToStreamAsync([IO.File]::ReadAllText($d[0],[Text.Encoding]::UTF8)))")
+_PS_LUS = _PS_LUS.replace("[IO.File]::WriteAllBytes($args[1],$b)", "[IO.File]::WriteAllBytes($d[1],$b);[Console]::Out.WriteLine('OK')}catch{[Console]::Out.WriteLine('FOUT')};[Console]::Out.Flush()}")
+_STEMPROCES = {}
+_STEMSLOT = threading.Lock()
+
+
+def _snelle_spraak(tekst, stem):
+    """17-12: één PowerShell die blijft draaien (scheelt ± 1 s per zin). None als het niet lukt."""
+    with _STEMSLOT:
+        p = _STEMPROCES.get(stem)
+        if p is None or p.poll() is not None:
+            d = tempfile.mkdtemp(prefix="sam_stem_")
+            ps = os.path.join(d, "lus.ps1")
+            open(ps, "w", encoding="utf-8-sig").write(_PS_LUS.replace("STEM", stem))
+            p = subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps],
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                                 encoding="utf-8", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            _STEMPROCES[stem] = p
+        d = tempfile.mkdtemp(prefix="sam_")
+        t, w = os.path.join(d, "t.txt"), os.path.join(d, "s.wav")
+        open(t, "w", encoding="utf-8").write(tekst)
+        try:
+            p.stdin.write(t + chr(9) + w + chr(10)); p.stdin.flush()
+            antwoord = p.stdout.readline().strip()
+        except Exception:
+            antwoord = ""
+        if antwoord == "OK" and os.path.exists(w):
+            return w
+        try:
+            p.kill()
+        except Exception:
+            pass
+        _STEMPROCES.pop(stem, None)
+        return None
+
+
 def maak_spraak(tekst, stem):
+    try:
+        w = _snelle_spraak(tekst, stem)
+        if w:
+            return w
+    except Exception as e:
+        print("  (snelle stem mislukt, gewone manier:", e, ")")
     d = tempfile.mkdtemp(prefix="sam_")
     t, w, ps = (os.path.join(d, n) for n in ("t.txt", "s.wav", "s.ps1"))
     open(t, "w", encoding="utf-8").write(tekst)
@@ -699,7 +743,7 @@ def stroom_van_pc():
 
 # ---------- hoofdlus ----------
 def main():
-    print("SAM-brein, versie 17-12 05:00 (grapjes, klap/boem, karakters, geheugen, dansjes)")
+    print("SAM-brein, versie 17-12 10:00 (snelle stem, grapjes, klap/boem, karakters, geheugen)")
     ap = argparse.ArgumentParser()
     ap.add_argument("--pc-mic", action="store_true", help="luister via de laptop-microfoon in plaats van SAM")
     a = ap.parse_args()
@@ -730,6 +774,7 @@ def main():
     if inst.get("grapjes", True):
         X["gezichten"].op_beeld = X["grapjes"].beeld
     extra.HIK.append(X["grapjes"].hik_start)
+    threading.Thread(target=lambda: maak_spraak("Hoi.", inst["stem"]), daemon=True).start()   # stem alvast opwarmen
     print("SAM:", "versie " + str(robot.status().get("versie")) if robot.status() else "niet bereikbaar (geen probleem met --pc-mic)")
     print('Zeg "Hé Sam" en daarna een commando. Stoppen: Ctrl+C.\n')
     wakker_tot = 0.0

@@ -169,3 +169,8 @@ Kernwoorden zijn genoeg: "kijk rechts" = "kijk naar rechts", "hoe laat" = "hoe l
 
 Met de AI (geen extra kosten, zit in dezelfde vraag): bij een onzinnige of te moeilijke vraag kan de AI zelf "kortsluiting" kiezen, en op verzoek een grapje doen.
 Camera-grapjes uitzetten: `"grapjes": false` in instellingen.json. De drempels (kietelen, licht, kiekeboe) zijn met testbeelden gecontroleerd, maar moeten met SAM worden afgesteld. `test_brein.py`: 34/34.
+
+## 17-12: snellere stem en ogen-simulator
+- **Stem ± 1 s sneller**: de Windows-stem draait nu in één PowerShell die blijft openstaan. Gemeten: 0,03 s per zin in plaats van 1,1 s. Alleen de eerste zin na het starten duurt nog 1,4 s, en die wordt bij de start al opgewarmd. Lukt het niet, dan gaat het vanzelf op de oude manier.
+- "Zin voor zin praten" is NIET gebouwd. Het maken van de stem duurt even lang voor 4 als voor 190 tekens (± 1,1 s, het opstarten van PowerShell), dus opknippen levert niets op. De blijvende stem lost het echte probleem op.
+- **Ogen-simulator** (`simulator/`): GitHub tekent met de echte `ogen.h` alle uitdrukkingen, stijlen, effecten en de klap als plaatjes en GIF's. Te downloaden: release "ogen-voorbeeld" op github.com/mdapalma1/sam-robot (ogen-voorbeeld.zip). Lokaal staat een kopie in `Downloads\SAM\documenten\ogen-voorbeeld`. Na de eerste blik aangepast: grotere traan, kleiner dik oog, "pfff" niet meer over het oog.
