@@ -13,6 +13,9 @@
 !pc_brein/*.ps1
 !pc_brein/*.bat
 !pc_brein/LEESMIJ.md
+!simulator/*.cpp
+!simulator/*.py
+!simulator/shim/*.h
 # geheimen en persoonlijke dingen: nooit
 pc_brein/gemini_sleutel.txt
 pc_brein/instellingen.json

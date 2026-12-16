@@ -1,0 +1,32 @@
+name: ogen voorbeeld (simulator)
+on:
+  push:
+    paths: ["SAM_firmware_v2/ogen.h", "SAM_firmware_v2/ogen_stijlen.h", "simulator/**", ".github/workflows/ogen-voorbeeld.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  maak:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Letters uit Adafruit GFX (BSD) en Pillow
+        run: |
+          curl -sL https://raw.githubusercontent.com/adafruit/Adafruit-GFX-Library/master/glcdfont.c -o simulator/shim/glcdfont.c
+          pip install pillow
+      - name: Compileren en draaien
+        working-directory: simulator
+        run: |
+          g++ -std=c++17 -O1 -Ishim -o sim sim.cpp
+          mkdir -p beelden && ./sim
+          python3 maak_gifs.py beelden voorbeeld
+          cd voorbeeld && zip -q ../ogen-voorbeeld.zip *
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ogen-voorbeeld
+          name: Ogen-voorbeeld (simulator)
+          body: Plaatjes en filmpjes van SAM's ogen, gemaakt door simulator/sim.cpp uit SAM_firmware_v2/ogen.h. Geen firmware.
+          prerelease: true
+          files: |
+            simulator/ogen-voorbeeld.zip
+            simulator/voorbeeld/*
