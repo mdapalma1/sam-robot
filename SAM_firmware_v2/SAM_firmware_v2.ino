@@ -351,6 +351,42 @@ void zetUitdrukking(const String &e, uint32_t duurMs = 0) {
   ogen.zet(e);
   terugNaarRust = duurMs ? millis() + duurMs : 0;
 }
+// 2.2: effecten met kopbewegingen (tijd ms na start, pan- en kantelverschuiving)
+struct Sleutel { uint16_t t; int8_t p, k; };
+static const Sleutel S_NIEZEN[] = {{0, 0, 6}, {700, 0, 10}, {900, 0, -14}, {1250, 0, 0}};
+static const Sleutel S_HIK[] = {{0, 0, 7}, {160, 0, 0}};
+static const Sleutel S_KIETEL[] = {{0, -9, 0}, {140, 9, 2}, {280, -9, 0}, {420, 9, 2}, {560, -9, 0}, {700, 9, 2}, {840, -7, 0}, {980, 7, 2},
+                                   {1120, -7, 0}, {1260, 7, 2}, {1400, -5, 0}, {1540, 5, 0}, {1700, 0, 0}};
+static const Sleutel S_HYPNOSE[] = {{0, -10, 0}, {1100, 10, 0}, {2200, -10, 0}, {3300, 10, 0}, {4400, -10, 0}, {5500, 10, 0}, {6600, 0, 0}};
+static const Sleutel S_KORTSLUITING[] = {{0, 4, 3}, {90, -4, -3}, {180, 4, 3}, {270, -4, -3}, {360, 3, 2}, {450, 0, 0}, {1500, 0, -22}, {4600, 0, 0}};
+static const Sleutel S_ZUCHT[] = {{0, 0, 8}, {1500, 0, -8}, {2600, 0, 0}};
+static const Sleutel S_ZONNEBRIL[] = {{250, 0, -6}, {550, 0, 0}};
+static const Sleutel S_TRAAN[] = {{0, 0, -10}};
+const Sleutel *effectSleutels = nullptr; int effectAantal = 0, effectStap = 0; float effectPan0 = 0, effectKantel0 = 0;
+void startEffect(const String &e, uint32_t ms) {
+  struct { const char *n; const Sleutel *s; int a; const char *u; uint32_t ms; } L[] = {
+    {"niezen", S_NIEZEN, 4, "rust", 4000}, {"hik", S_HIK, 2, "", 600}, {"kietel", S_KIETEL, 13, "blij", 2200},
+    {"hypnose", S_HYPNOSE, 7, "rust", 7000}, {"kortsluiting", S_KORTSLUITING, 8, "verward", 5000},
+    {"zucht", S_ZUCHT, 3, "sceptisch", 2800}, {"zonnebril", S_ZONNEBRIL, 2, "blij", 6000}, {"traan", S_TRAAN, 1, "verdrietig", 4000},
+    {"staren", nullptr, 0, "luisteren", 8000}};
+  for (auto &x : L) if (e == x.n) {
+    uint32_t duur = ms ? ms : x.ms;
+    ogen.startEffect(e, duur);
+    if (strlen(x.u)) zetUitdrukking(x.u, duur);
+    if (e == "kietel") ogen.zetVersiering("blos", duur);
+    effectSleutels = x.s; effectAantal = x.a; effectStap = 0; effectPan0 = doelPan; effectKantel0 = doelKantel;
+    volgendeBlik = millis() + duur + 1500;
+    return;
+  }
+}
+void werkEffectBij(uint32_t nu) {
+  if (!effectSleutels || !ogen.effectBezig()) { effectSleutels = nullptr; return; }
+  uint32_t t = nu - ogen.effectStart;
+  while (effectStap < effectAantal && t >= effectSleutels[effectStap].t) {
+    kijkNaar(effectPan0 + effectSleutels[effectStap].p, effectKantel0 + effectSleutels[effectStap].k);
+    effectStap++;
+  }
+}
 void krijgKlap() {                               // 2.2: flits, barsten, dik oog, kop klapt weg, duizelig; daarna 3,5 s een pleister
   klapLaatst = millis(); klappen++;
   ogen.startKlap();
@@ -377,7 +413,7 @@ void gaSlapen(bool aan) {
 // ---------------------------------------------------------------- leven
 void leef(uint32_t nu) {
   if (nu >= volgendeKnip) {
-    if (!slapen) ogen.knipper();
+    if (!slapen && !ogen.geenKnipper()) ogen.knipper();
     volgendeKnip = nu + random(2200, 6500);
     if (!slapen && random(100) < 15) volgendeKnip = nu + 260;
   }
@@ -405,6 +441,7 @@ void leef(uint32_t nu) {
     }
   }
 
+  if (ogen.effectBezig()) { werkEffectBij(nu); return; }   // 2.2: tijdens een effect geen rondkijken
   if (slapen) {
     camBeweging = false;
     if (servosAan && fabsf(pan - doelPan) < 0.5f && fabsf(kantel - doelKantel) < 0.5f) servosLos();
@@ -571,6 +608,10 @@ void webRoutes() {
     if (fabsf(dp) > 2 || fabsf(dk) > 2) kijkNaar(pan + dp, kantel + dk);
     if (nieuw) zetUitdrukking("blij", 1200);
     ok();
+  });
+  server.on("/api/effect", HTTP_GET, []() {         // 2.2: niezen, hik, kietel, hypnose, kortsluiting, zucht, zonnebril, traan, staren
+    bediend(); if (slapen) gaSlapen(false);
+    startEffect(server.arg("e"), server.hasArg("ms") ? server.arg("ms").toInt() : 0); ok();
   });
   server.on("/api/klap", HTTP_GET, []() { krijgKlap(); ok(); });   // 2.2: zelfde als een harde knal
   server.on("/api/tekst", HTTP_GET, []() {         // 2.2: korte tekst op het scherm (timer, wat hij verstond ...)

@@ -152,3 +152,20 @@ Kernwoorden zijn genoeg: "kijk rechts" = "kijk naar rechts", "hoe laat" = "hoe l
   Bij "boem" zegt het brein er iets bij ("Au! Wat was dat?").
 - Firmware: `/api/klap`. In de status staat `klappen` (aantal).
 - De drempel voor "harde knal" (30× achtergrond en > 6000) is een gok en moet met SAM worden afgesteld. Hoogstens 1 klap per 15 s. Uit met micReageren.
+
+## 17-12: grapjes (`grapjes.py` + firmware 2.2 `/api/effect`), zonder AI, nog niet met SAM getest
+| Zeg / doe | Wat SAM doet |
+|---|---|
+| "Sam, nies eens" (en soms vanzelf, ± elke 1-2,5 uur als hij je ziet) | "ha... ha..." TSJOE!, snotbel, "Pardon!". Zeg binnen 15 s "gezondheid" (zonder Sam) → "Dank je wel!" |
+| Discodansje | 50 % kans op de hik (een minuut lang). "Boe!" (zonder Sam) jaagt hem weg |
+| Hand snel heen en weer voor de camera, of "Sam, ik ga je kietelen" | ogen dichtgeknepen, kop wiebelt, "hihi"/"haha", blosjes |
+| "Sam, kiekeboe" (spel, 90 s), of vanzelf als je dichtbij bent en je gezicht even weg is | "Kiekeboe! Daar ben je!" |
+| "Sam, wie het eerst knippert" | staart zonder knipperen, verliest expres, met een traan |
+| Lamp ineens aan (fel licht) of "Sam, zet je zonnebril op" | zonnebril op zijn ogen |
+| "Sam, kijk me diep in de ogen" / "hypnose" | spiraalogen, kop deint, "Ja... meester..." |
+| "Sam, deel door nul" / "wat is de zin van het leven" | kortsluiting: storingsstrepen, kop zakt, laadrondje, rookwolkjes ("...tweeënveertig") |
+| "Volgend nummer" | 20 % kans: traan, "Ah, die vond ik net zo mooi..." |
+| 10 min niemand praat tegen hem terwijl hij je ziet | zucht, rolt met zijn ogen, "Ik verveel me", dansje |
+
+Met de AI (geen extra kosten, zit in dezelfde vraag): bij een onzinnige of te moeilijke vraag kan de AI zelf "kortsluiting" kiezen, en op verzoek een grapje doen.
+Camera-grapjes uitzetten: `"grapjes": false` in instellingen.json. De drempels (kietelen, licht, kiekeboe) zijn met testbeelden gecontroleerd, maar moeten met SAM worden afgesteld. `test_brein.py`: 34/34.

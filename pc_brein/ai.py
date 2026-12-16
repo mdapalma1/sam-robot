@@ -30,7 +30,7 @@ KARAKTERS = {
 }
 GEHEUGEN = os.path.join(HIER, "geheugen.json")      # 17-12: vaste feiten (idee Reachy memory.py), alleen lokaal, max 60
 ACTIES = ["youtube_speel", "youtube_zoek", "youtube_nummer", "commando", "timer", "herinnering", "herinneringen_lijst",
-          "herinnering_stop", "kop", "volume", "helderheid", "oogstijl", "kijken", "internet", "programma", "dans", "onthoud", "vergeet", "karakter", "klap"]
+          "herinnering_stop", "kop", "volume", "helderheid", "oogstijl", "kijken", "internet", "programma", "dans", "onthoud", "vergeet", "karakter", "klap", "kortsluiting", "grap"]
 UITDRUKKINGEN = ["blij", "enthousiast", "nieuwsgierig", "verrast", "geconcentreerd", "sceptisch", "verward", "boos",
                  "verdrietig", "bezorgd", "verlegen", "liefdevol", "knipoog", "rust"]
 
@@ -63,6 +63,9 @@ Je KUNT dingen doen op Marco's computer en met je kop. Vraagt iemand daarom, zet
 - karakter: je karakter veranderen als iemand dat vraagt ('tekst' = gewoon, grappig, rustig, butler, piraat of kind).
 - klap: doen alsof je een klap krijgt (flits, barsten in je glas, dik oog, pleister). Alleen als iemand daar duidelijk om vraagt
   of 'boem' roept voor de grap; zeg er zelf iets grappigs bij als 'antwoord'.
+- kortsluiting: als een vraag te moeilijk of onzinnig is (delen door nul, de zin van het leven, een raadsel zonder antwoord):
+  je krijgt een grappige storing op je scherm. Zet een grappig 'antwoord' erbij, bv. "Pfoe, daar sloegen mijn stoppen van door."
+- grap: een grapje met je ogen doen als iemand erom vraagt ('tekst' = niezen, kietel, zonnebril, hypnose, staren, zucht of kiekeboe).
 - dans: een dansje doen ('tekst' = blij, robot, paniek, rondkijken of disco).
 - onthoud: een blijvend feit onthouden als iemand dat vraagt of iets persoonlijks vertelt dat later handig is
   ('tekst' = het feit in één korte zin, bv. "Marco houdt van Céline Dion").

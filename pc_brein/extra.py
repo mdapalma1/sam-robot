@@ -207,6 +207,7 @@ def liedje(robot):
 
 
 # Dansjes als reeks standen (pan, kantel, uitdrukking, duur s); idee uit StackChan modifiers/dance.h (Happy/Robot/Panic/Look Around)
+HIK = []                 # 17-12: wordt gevuld met Grapjes.hik_start
 DANSEN = {
     "blij": [(0, 0, "blij", .5), (-12, 0, "blij", .8), (12, 0, "blij", .8), (-12, 0, "blij", .8), (12, 0, "blij", .8), (0, 0, "blij", .5)],
     "robot": [(0, 0, "geconcentreerd", .5), (40, 0, "geconcentreerd", .4), (40, -15, "geconcentreerd", .4),
@@ -222,6 +223,9 @@ DANSEN = {
 
 def dansje(robot, soort=None):
     soort = soort if soort in DANSEN else random.choice(["blij", "disco", "robot"])
+    if soort == "disco" and HIK:                   # 17-12: van het discodansje krijgt hij soms de hik ("boe!" helpt)
+        if random.random() < .5:
+            threading.Timer(4, HIK[0]).start()
     vorige = None
     for p, k, u, t in DANSEN[soort]:
         if u != vorige:
@@ -242,6 +246,7 @@ class Gezichten:
         self.laatst_gezien = 0.0
         self.laatste_groet = 0.0
         self.aantal = 0
+        self.op_beeld = None                        # 17-12: grapjes.Grapjes.beeld (kietelen, fel licht, kiekeboe)
         self.dut_na = 20 * 60                       # 17-12: na zoveel s zonder gezicht en zonder praten gaat hij dommelen (0 = nooit)
         self.laatst_actief = time.time()
         self.dommelt = False                        # alleen True als hij ZELF in slaap viel (dan wekt een gezicht hem)
@@ -330,6 +335,11 @@ class Gezichten:
             h, w = img.shape[:2]
             det.setInputSize((w, h))
             _, f = det.detect(img)
+            if self.op_beeld:
+                try:
+                    self.op_beeld(img, f)
+                except Exception as e:
+                    print("(grapjes:", e, ")")
             if f is None or time.time() < self.pauze_tot:
                 self._misschien_dommelen()
                 time.sleep(.15)

@@ -98,6 +98,106 @@ class Ogen {
   }
   void knipper() { if (knipStart == 0) knipStart = millis(); }
 
+  // 2.2: EFFECTEN — grappige korte acts: niezen, hik, kietel, hypnose, kortsluiting, zonnebril, traan, staren, zucht
+  String effect = "";
+  uint32_t effectStart = 0, effectTot = 0;
+  void startEffect(const String &e, uint32_t ms) { effect = e; effectStart = millis(); effectTot = effectStart + ms; }
+  bool effectBezig() { return effect.length() && millis() < effectTot; }
+  bool geenKnipper() { return effectBezig() && (effect == "staren" || effect == "hypnose" || effect == "kortsluiting"); }
+  // past knipperen en kijkrichting aan tijdens een effect (alleen de vloeiende SAM-stijl)
+  void effectOgen(uint32_t nu, float &blink, float &dx, float &dy) {
+    if (!effectBezig()) return;
+    uint32_t t = nu - effectStart;
+    if (effect == "niezen") {
+      if (t < 900) blink = fmaxf(blink, .55f * t / 900.0f);            // "ha... ha..."
+      else if (t < 1250) { blink = 1; dy += 4; }                        // "TSJOE!"
+    } else if (effect == "hik") {
+      if (t < 160) dy -= 5;
+    } else if (effect == "zucht") {                                     // met de ogen rollen
+      if (t > 300 && t < 1700) { float h = (t - 300) / 1400.0f * 2 * PI - PI / 2; dx += 12 * cosf(h); dy += -5 + 6 * sinf(h); }
+    } else if (effect == "kietel") {
+      blink = fmaxf(blink, .35f + .15f * sinf(t * .03f)); dx += 3 * sinf(t * .05f);
+    } else if (effect == "staren") {
+      if (effectTot - nu < 900) blink = fmaxf(blink, 1 - (effectTot - nu) / 900.0f);   // aan het eind: dramatisch langzaam dicht
+    }
+  }
+  // volledig eigen beeld (in plaats van de ogen)? dan true
+  bool tekenEffectVol(uint32_t nu) {
+    if (!effectBezig()) return false;
+    uint32_t t = nu - effectStart;
+    const uint16_t W = SSD1306_WHITE;
+    if (effect == "hypnose") {                                          // twee draaiende spiralen
+      scherm.clearDisplay();
+      for (int o = 0; o < 2; o++) {
+        int ox = o ? 90 : 38, oy = 30;
+        float draai = t * .006f * (o ? -1 : 1);
+        float px = ox, py = oy;
+        for (int i = 1; i < 140; i++) {
+          float h = i * .16f + draai, r = i * .16f;
+          float x = ox + r * cosf(h), y = oy + r * sinf(h) * .9f;
+          scherm.drawLine((int)px, (int)py, (int)x, (int)y, W); px = x; py = y;
+        }
+      }
+      return true;
+    }
+    if (effect == "kortsluiting" && t >= 1500) {                        // ogen uit, laadrondje, rookwolkjes
+      scherm.clearDisplay();
+      int stap = (t / 110) % 8;
+      for (int i = 0; i < 8; i++) {
+        float h = i * PI / 4;
+        int x = 64 + (int)lroundf(12 * cosf(h)), y = 34 + (int)lroundf(12 * sinf(h));
+        if (i == stap) scherm.fillCircle(x, y, 3, W); else if ((i + 1) % 8 == stap) scherm.fillCircle(x, y, 2, W); else scherm.drawPixel(x, y, W);
+      }
+      for (int i = 0; i < 3; i++) {
+        uint32_t f = (t + i * 700) % 2100;
+        int y = 18 - (int)(f / 110), x = 100 + i * 6 + (int)lroundf(3 * sinf(f * .006f));
+        if (y > -6) scherm.drawCircle(x, y, 2 + f / 700, W);
+      }
+      return true;
+    }
+    return false;
+  }
+  // plaatje over de ogen heen
+  void tekenEffectOver(uint32_t nu) {
+    if (!effectBezig()) { if (effect.length()) effect = ""; return; }
+    uint32_t t = nu - effectStart;
+    const uint16_t W = SSD1306_WHITE, Z = SSD1306_BLACK;
+    if (effect == "kortsluiting") {                                     // storingsstrepen
+      for (int i = 0; i < 6; i++) {
+        int y = random(0, 64), h = random(1, 4), x = random(-20, 40);
+        scherm.fillRect(x, y, random(30, 110), h, SSD1306_INVERSE);
+      }
+      if ((t / 90) % 3 == 0) scherm.drawLine(random(128), 0, random(128), 63, W);
+    } else if (effect == "niezen" && t >= 1250) {                       // snotbel onder het rechteroog
+      uint32_t b = t - 1250;
+      int r = b < 2200 ? 2 + (int)(b / 280) + (int)lroundf(sinf(b * .012f)) : 0;
+      if (r > 0) { scherm.fillCircle(84, 52, r + 1, Z); scherm.drawCircle(84, 52, r, W); scherm.drawPixel(84 - r / 2, 52 - r / 2, W); }
+      else if (b < 2600) for (int i = 0; i < 6; i++) { float h = i * PI / 3; scherm.drawPixel(84 + (int)(9 * cosf(h)), 52 + (int)(6 * sinf(h)), W); }   // plop
+      if (b < 700) { scherm.setTextSize(1); scherm.setTextColor(W); scherm.setCursor(2, 2); scherm.print("TSJOE!"); }
+    } else if (effect == "niezen") {
+      scherm.setTextSize(1); scherm.setTextColor(W); scherm.setCursor(2, 2); scherm.print(t < 450 ? "ha..." : "ha... ha...");
+    } else if (effect == "hik" && t < 450) {
+      scherm.fillRect(100, 0, 28, 10, Z); scherm.setTextSize(1); scherm.setTextColor(W); scherm.setCursor(102, 1); scherm.print("hik");
+    } else if (effect == "kietel") {
+      scherm.setTextSize(1); scherm.setTextColor(W);
+      scherm.setCursor(4 + (int)(3 * sinf(t * .02f)), 2); scherm.print("hihi");
+      scherm.setCursor(98, 54 + (int)(2 * sinf(t * .025f))); scherm.print("haha");
+    } else if (effect == "zonnebril") {                                 // zonnebril over beide ogen
+      int y = 18 + (int)lroundf(kijkY * .6f), dx = (int)lroundf(kijkX);
+      for (int o = 0; o < 2; o++) {
+        int x = (o ? 70 : 14) + dx;
+        scherm.fillRoundRect(x, y, 44, 24, 8, W);
+        for (int s = 0; s < 3; s++) scherm.drawLine(x + 8 + s * 4, y + 18, x + 18 + s * 4, y + 4, Z);   // glimstreepjes
+      }
+      scherm.fillRect(56 + dx, y + 5, 16, 3, W);                        // brugje
+      scherm.drawLine(14 + dx, y + 6, 2 + dx, y + 2, W); scherm.drawLine(114 + dx, y + 6, 126 + dx, y + 2, W);
+    } else if (effect == "traan") {                                     // traan die langs de wang loopt
+      int y = 40 + (int)((t / 45) % 24);
+      scherm.fillCircle(40, y + 3, 2, W); scherm.fillTriangle(38, y + 2, 42, y + 2, 40, y - 3, W);
+    } else if (effect == "zucht" && t > 1500 && t < 2600) {
+      scherm.setTextSize(1); scherm.setTextColor(W); scherm.setCursor(84, 2); scherm.print("pfff");
+    }
+  }
   // 2.2: KLAP — hij krijgt een knal: flits, barsten in het glas, één oog dik, daarna een pleister
   uint32_t klapStart = 0;
   int8_t klapX = 0, klapY = 0, klapKant = 0;      // inslagpunt en welk oog dik wordt (-1 links, 1 rechts)
@@ -165,6 +265,7 @@ class Ogen {
     adem = ademen ? 0.9f * sinf(nu * (2 * PI / 4200.0f)) : 0;
     if (tekst.length() && nu < tekstTot) { tekenTekst(); if (tonen) scherm.display(); return; }
     if (tekst.length()) tekst = "";
+    if (tekenEffectVol(nu)) { tekenKlap(nu); if (tonen) scherm.display(); return; }
     float blink = 0;
     if (knipStart) {                         // 60 ms dicht, 90 ms open
       uint32_t t = nu - knipStart;
@@ -176,7 +277,9 @@ class Ogen {
     if (uitdrukking == "praten") puls = 1.0f + 0.05f * sinf(nu * 0.025f);
     scherm.clearDisplay();
     bool mondAan = mondActief();
-    float cx = 64 + kijkX, cy = 32 + kijkY + adem - (mondAan ? 7 : 0), sc = grootte * puls * (mondAan ? .8f : 1.0f);
+    float edx = 0, edy = 0;
+    effectOgen(nu, blink, edx, edy);
+    float cx = 64 + kijkX + edx, cy = 32 + kijkY + edy + adem - (mondAan ? 7 : 0), sc = grootte * puls * (mondAan ? .8f : 1.0f);
     float nl = 1, nr = 1;
     if (nieuwsgierig) {
       nl += 0.18f * fmaxf(0, fminf(1, -kijkX / 16.0f));
@@ -199,6 +302,7 @@ class Ogen {
       scherm.setCursor(108, 10 - f * 3); scherm.print("z");
       if (f > 0) { scherm.setCursor(116, 4 - f); scherm.print("z"); }
     }
+    tekenEffectOver(nu);
     tekenKlap(nu);
     if (tonen) scherm.display();
   }
@@ -365,6 +469,7 @@ class Ogen {
       scherm.setCursor(108, 10 - fz * 3); scherm.print("z");
       if (fz > 0) { scherm.setCursor(116, 4 - fz); scherm.print("z"); }
     }
+    tekenEffectOver(nu);
     tekenKlap(nu);
   }
   Gezicht van = vormVan("rust"), naar = vormVan("rust");

@@ -72,7 +72,12 @@ COMMANDO.update({
     "open mijn downloads": ("app:downloads", "Ik open je downloads."), "open de agenda": ("app:agenda", "Ik open je agenda."),
     "doe de robot dans": ("dans:robot", None), "dans als een robot": ("dans:robot", None), "doe een blij dansje": ("dans:blij", None), "kijk eens rond": ("dans:rondkijken", None),
     "paniek": ("dans:paniek", "Help help help!"),
-    "boem": ("klap:", None), "pats": ("klap:", None), "kaboem": ("klap:", None), "bam": ("klap:", None),
+    "boem": ("klap:", None),
+    "nies eens": ("grap:niezen", None), "gezondheid": ("grap:gezondheid", None), "ik ga je kietelen": ("grap:kietel", None),
+    "kietelen": ("grap:kietel", None), "zet je zonnebril op": ("grap:zonnebril", None), "kijk me diep in de ogen": ("grap:hypnose", None),
+    "hypnose": ("grap:hypnose", None), "wie het eerst knippert": ("grap:staren", None), "wedstrijd staren": ("grap:staren", None),
+    "boe": ("grap:boe", None), "kiekeboe": ("grap:kiekeboe", None), "zucht eens": ("grap:zucht", None),
+    "deel door nul": ("grap:kortsluiting", None), "wat is de zin van het leven": ("grap:zin", None), "pats": ("klap:", None), "kaboem": ("klap:", None), "bam": ("klap:", None),
     "wees eens grappig": ("karakter:grappig", "Oké, ik ga grappig doen. Hou je vast!"),
     "wees eens rustig": ("karakter:rustig", "Goed. Ik doe rustig."),
     "wees een butler": ("karakter:butler", "Zeker, meneer. Tot uw dienst."),
@@ -362,8 +367,12 @@ def voer_uit(robot, zin, stem):
             extra.media(naam, int(keer))
             print("  (mediatoets", naam, "x" + keer + ")")
         robot.uitdrukking("knipoog" if naam != "stil" else "verlegen", 1200)
+        if naam == "volgende" and X.get("grapjes"):
+            X["grapjes"].volgend_nummer()
     elif soort == "app":
         extra.open_programma(rest)
+    elif soort == "grap":                       # 17-12: grapjes.py (niezen, kietelen, hypnose, staarwedstrijd ...)
+        X["grapjes"].doe(rest)
     elif soort == "klap":                       # 2.2: hij "krijgt een klap": barsten, dik oog, pleister
         X["gezichten"].pauze(9)
         robot.api("klap")
@@ -565,6 +574,15 @@ def doe_ai_actie(robot, ai, a, antwoord, hoorde, stem, al_gezegd):
         n = extra.open_programma(a["tekst"])
         zeg(robot, (antwoord if not al_gezegd and antwoord else f"Ik open {n}.") if n else "Dat programma mag ik niet openen.", stem)
         return True
+    if actie == "kortsluiting":                  # 17-12: vraag te moeilijk/onzinnig: storing op het scherm
+        X["grapjes"].effect("kortsluiting"); time.sleep(4.8)
+        zeg_eens(antwoord or "Pfoe. Even een storing.")
+        return True
+    if actie == "grap" and (a.get("tekst") or "") in ("niezen", "kietel", "zonnebril", "hypnose", "staren", "zucht", "kiekeboe"):
+        if not al_gezegd and antwoord:
+            zeg(robot, antwoord, stem)
+        X["grapjes"].doe(a["tekst"])
+        return True
     if actie == "klap":
         X["gezichten"].pauze(9)
         robot.api("klap"); time.sleep(1.4)
@@ -681,7 +699,7 @@ def stroom_van_pc():
 
 # ---------- hoofdlus ----------
 def main():
-    print("SAM-brein, versie 17-12 04:00 (klap/boem, karakters, denkwolkje, geheugen, dansjes)")
+    print("SAM-brein, versie 17-12 05:00 (grapjes, klap/boem, karakters, geheugen, dansjes)")
     ap = argparse.ArgumentParser()
     ap.add_argument("--pc-mic", action="store_true", help="luister via de laptop-microfoon in plaats van SAM")
     a = ap.parse_args()
@@ -707,6 +725,11 @@ def main():
           else "uit (geen gemini_sleutel.txt) - vaste commando's werken gewoon")
     X.update(start=datetime.datetime.now(), inst=inst, klok=extra.Klok(zeg_los, robot), gezichten=extra.Gezichten(robot, zeg_los, bezig))
     X["gezichten"].dut_na = int(inst.get("dommelen_na_minuten", 20)) * 60
+    import grapjes
+    X["grapjes"] = grapjes.Grapjes(robot, zeg_los, bezig, X["gezichten"])
+    if inst.get("grapjes", True):
+        X["gezichten"].op_beeld = X["grapjes"].beeld
+    extra.HIK.append(X["grapjes"].hik_start)
     print("SAM:", "versie " + str(robot.status().get("versie")) if robot.status() else "niet bereikbaar (geen probleem met --pc-mic)")
     print('Zeg "Hé Sam" en daarna een commando. Stoppen: Ctrl+C.\n')
     wakker_tot = 0.0
@@ -764,6 +787,10 @@ def main():
                 X["gezichten"].actief()                    # 17-12: telt als bezigheid, wekt hem als hij zat te dommelen
                 robot.uitdrukking("luisteren", kop=1)      # 2.1: kopje op, ik luister
                 break
+        g = X.get("grapjes")                     # 17-12: "gezondheid" na een nies en "boe" tegen de hik mogen zonder "Sam"
+        if g and not wakker_tot and ((tekst == "gezondheid" and time.time() - g.nies_tijd < 15) or (tekst == "boe" and time.time() < g.hik_tot)):
+            g.doe("gezondheid" if tekst == "gezondheid" else "boe")
+            continue
         tw = X.get("twijfel")
         if tw and time.time() < tw[1] and (tekst in JA or tekst in NEE):
             X["twijfel"] = None

@@ -17,7 +17,7 @@ PROEVEN = [  # (wat de stem zegt, verwacht commando of None)
     ("Sam, volgend nummer.", "volgend nummer"), ("Sam, vorige nummer.", "vorige nummer"),
     ("Sam, geluid harder.", "geluid harder"), ("Sam, zachter.", "zachter"), ("Sam, pauze.", "pauze"),
     ("Sam, sla de reclame over.", "sla de reclame over"), ("Sam, onthoud mijn gezicht.", "onthoud mijn gezicht"),
-    ("Sam, ken je mij?", "ken je mij"), ("Sam, doe de robot dans.", "doe de robot dans"), ("Sam, paniek!", "paniek"), ("Sam, boem!", "boem"), ("Sam, pats!", "pats"), ("Sam, wees eens grappig.", "wees eens grappig"), ("Sam, wees een piraat.", "wees een piraat"), ("Sam, doe weer gewoon.", "doe weer gewoon"),
+    ("Sam, ken je mij?", "ken je mij"), ("Sam, doe de robot dans.", "doe de robot dans"), ("Sam, paniek!", "paniek"), ("Sam, boem!", "boem"), ("Sam, pats!", "pats"), ("Sam, nies eens.", "nies eens"), ("Gezondheid!", "gezondheid"), ("Sam, kijk me diep in de ogen.", "kijk me diep in de ogen"), ("Sam, wie het eerst knippert.", "wie het eerst knippert"), ("Sam, boe!", "boe"), ("Sam, kiekeboe!", "kiekeboe"), ("Sam, zet je zonnebril op.", "zet je zonnebril op"), ("Sam, deel door nul.", "deel door nul"), ("Sam, wat is de zin van het leven?", "wat is de zin van het leven"), ("Sam, ik ga je kietelen.", "ik ga je kietelen"), ("Sam, wees eens grappig.", "wees eens grappig"), ("Sam, wees een piraat.", "wees een piraat"), ("Sam, doe weer gewoon.", "doe weer gewoon"),
     ("Sam, open notities.", "open notities"), ("Sam, open kladblok.", None), ("Sam, open de rekenmachine.", "open de rekenmachine"), ("Sam, vertel een grap.", None), ("Sam, ga slapen.", None),
 ]
 
