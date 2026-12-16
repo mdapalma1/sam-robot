@@ -17,7 +17,7 @@ PROEVEN = [  # (wat de stem zegt, verwacht commando of None)
     ("Sam, volgend nummer.", "volgend nummer"), ("Sam, vorige nummer.", "vorige nummer"),
     ("Sam, geluid harder.", "geluid harder"), ("Sam, zachter.", "zachter"), ("Sam, pauze.", "pauze"),
     ("Sam, sla de reclame over.", "sla de reclame over"), ("Sam, onthoud mijn gezicht.", "onthoud mijn gezicht"),
-    ("Sam, ken je mij?", "ken je mij"), ("Sam, doe de robot dans.", "doe de robot dans"), ("Sam, paniek!", "paniek"),
+    ("Sam, ken je mij?", "ken je mij"), ("Sam, doe de robot dans.", "doe de robot dans"), ("Sam, paniek!", "paniek"), ("Sam, wees eens grappig.", "wees eens grappig"), ("Sam, wees een piraat.", "wees een piraat"), ("Sam, doe weer gewoon.", "doe weer gewoon"),
     ("Sam, open notities.", "open notities"), ("Sam, open kladblok.", None), ("Sam, open de rekenmachine.", "open de rekenmachine"), ("Sam, vertel een grap.", None), ("Sam, ga slapen.", None),
 ]
 

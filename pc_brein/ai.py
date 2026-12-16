@@ -19,9 +19,18 @@ import wave
 HIER = os.path.dirname(os.path.abspath(__file__))
 SLEUTEL = os.path.join(HIER, "gemini_sleutel.txt")
 KOSTEN = os.path.join(HIER, "ai_kosten.json")
+KARAKTER = os.path.join(HIER, "karakter.txt")      # 17-12: gekozen karakter (idee Reachy Mini profiles/)
+KARAKTERS = {
+    "gewoon": "",
+    "grappig": "Je bent nu extra grappig: maak een woordgrapje of een gekke vergelijking als het kan, maar blijf kort.",
+    "rustig": "Je bent nu heel rustig en zacht: korte, kalme zinnen, geen uitroeptekens, geen grapjes.",
+    "butler": "Je bent nu een deftige butler: beleefd, een tikje plechtig, je spreekt Marco aan met 'meneer'.",
+    "piraat": "Je bent nu een vrolijke piraat: af en toe 'arr' en zeemanswoorden, maar je antwoord blijft wel duidelijk.",
+    "kind": "Er luistert nu een kind mee: gebruik eenvoudige woorden, wees extra vriendelijk en geduldig, niets engs.",
+}
 GEHEUGEN = os.path.join(HIER, "geheugen.json")      # 17-12: vaste feiten (idee Reachy memory.py), alleen lokaal, max 60
 ACTIES = ["youtube_speel", "youtube_zoek", "youtube_nummer", "commando", "timer", "herinnering", "herinneringen_lijst",
-          "herinnering_stop", "kop", "volume", "helderheid", "oogstijl", "kijken", "internet", "programma", "dans", "onthoud", "vergeet"]
+          "herinnering_stop", "kop", "volume", "helderheid", "oogstijl", "kijken", "internet", "programma", "dans", "onthoud", "vergeet", "karakter"]
 UITDRUKKINGEN = ["blij", "enthousiast", "nieuwsgierig", "verrast", "geconcentreerd", "sceptisch", "verward", "boos",
                  "verdrietig", "bezorgd", "verlegen", "liefdevol", "knipoog", "rust"]
 
@@ -51,6 +60,7 @@ Je KUNT dingen doen op Marco's computer en met je kop. Vraagt iemand daarom, zet
 - oogstijl: andere oogjes ('tekst' = naam uit de stijlenlijst).
 - programma: een programma op de computer openen ('tekst' = kladblok, rekenmachine, verkenner, paint, instellingen,
   taakbeheer, downloads, camera, klok, agenda of mail). Andere programma's kun je niet openen; zeg dat dan eerlijk.
+- karakter: je karakter veranderen als iemand dat vraagt ('tekst' = gewoon, grappig, rustig, butler, piraat of kind).
 - dans: een dansje doen ('tekst' = blij, robot, paniek, rondkijken of disco).
 - onthoud: een blijvend feit onthouden als iemand dat vraagt of iets persoonlijks vertelt dat later handig is
   ('tekst' = het feit in één korte zin, bv. "Marco houdt van Céline Dion").
@@ -71,6 +81,13 @@ class AI:
         self.limiet = float(inst.get("ai_maandlimiet_usd", 2.0))
         self.prijs_in = float(inst.get("ai_prijs_in_per_miljoen", 1.00))     # audio-invoer, $ per 1M tokens
         self.prijs_uit = float(inst.get("ai_prijs_uit_per_miljoen", 2.50))
+        try:
+            with open(KARAKTER, encoding="utf-8") as f:
+                self.karakter = f.read().strip() or "gewoon"
+        except Exception:
+            self.karakter = "gewoon"
+        if self.karakter not in KARAKTERS:
+            self.karakter = "gewoon"
         self.geschiedenis = []   # laatste paar beurten als tekst, zodat SAM het gesprek onthoudt
 
     # ----- status -----
@@ -140,7 +157,7 @@ class AI:
             w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(pcm16k[: 16000 * 2 * 15])
         nu = datetime.datetime.now()
         feiten = self.feiten()
-        context = (f"Wat je blijvend onthouden hebt: {'; '.join(feiten)}. " if feiten else "") + f"Het is nu {nu:%A %d %B %Y, %H:%M}." + (f" Toestand: {toestand}" if toestand else "") + (
+        context = (KARAKTERS[self.karakter] + " " if KARAKTERS.get(self.karakter) else "") + (f"Wat je blijvend onthouden hebt: {'; '.join(feiten)}. " if feiten else "") + f"Het is nu {nu:%A %d %B %Y, %H:%M}." + (f" Toestand: {toestand}" if toestand else "") + (
             " Eerder in dit gesprek:\n" + "\n".join(self.geschiedenis[-6:]) if self.geschiedenis else "")
         body = {
             "systemInstruction": {"parts": [{"text": PERSOONLIJKHEID + "\n" + context}]},
@@ -243,6 +260,14 @@ class AI:
         if t:
             self.geschiedenis += [f"(SAM zocht op: {vraag}) SAM: {t}"]
         return t
+
+    def zet_karakter(self, k):
+        if k not in KARAKTERS:
+            return False
+        self.karakter = k
+        with open(KARAKTER, "w", encoding="utf-8") as f:
+            f.write(k)
+        return True
 
     # ----- blijvend geheugen (feiten) -----
     def feiten(self):

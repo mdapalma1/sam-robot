@@ -170,6 +170,7 @@ class Ogen {
       else if (uitdrukking == "bezorgd") v = "zweet";
       else if (uitdrukking == "verward") v = "duizelig";
       else if (uitdrukking == "verlegen") v = "blos";
+      else if (uitdrukking == "denken") v = "denken";
     }
     if (v == "") return;
     const uint16_t W = SSD1306_WHITE, Z = SSD1306_BLACK;
@@ -195,6 +196,24 @@ class Ogen {
         int x = 64 + (int)lroundf(30 * cosf(h)), y = 6 + (int)lroundf(4 * sinf(h));
         scherm.drawPixel(x, y, W); scherm.drawPixel(x - 1, y, W); scherm.drawPixel(x + 1, y, W);
         scherm.drawPixel(x, y - 1, W); scherm.drawPixel(x, y + 1, W);
+      }
+    } else if (v == "denken") {                          // 2.2: denkwolkje rechtsboven met drie puntjes die om de beurt oplichten (idee maxheadbox)
+      int x = 110, y = 9, a = (nu / 300) % 4;
+      scherm.fillRoundRect(x - 13, y - 6, 27, 12, 6, Z); scherm.drawRoundRect(x - 13, y - 6, 27, 12, 6, W);
+      scherm.fillCircle(x - 14, y + 9, 1, W); scherm.drawPixel(x - 17, y + 12, W);
+      for (int i = 0; i < 3; i++) {
+        if (i < a) scherm.fillCircle(x - 6 + i * 6, y, 2, W); else scherm.drawPixel(x - 6 + i * 6, y, W);
+      }
+    } else if (v == "wereld") {                          // 2.2: draaiende wereldbol rechtsboven (iets opzoeken op internet)
+      int x = 113, y = 11, r = 9;
+      scherm.fillCircle(x, y, r + 1, Z); scherm.drawCircle(x, y, r, W);
+      scherm.drawLine(x - r, y, x + r, y, W);
+      scherm.drawLine(x - r + 2, y - 5, x + r - 2, y - 5, W); scherm.drawLine(x - r + 2, y + 5, x + r - 2, y + 5, W);
+      float f = fmodf(nu * 0.002f, 1.0f);                // meridiaan schuift van links naar rechts
+      int b = (int)lroundf(r * fabsf(cosf(f * PI)));
+      for (int i = 0; i < 40; i++) {                    // eigen ellips (Adafruit GFX heeft er geen)
+        float h = i * (2 * PI / 40);
+        scherm.drawPixel(x + (int)lroundf(b * cosf(h)), y + (int)lroundf(r * sinf(h)), W);
       }
     } else if (v == "blos") {                            // streepjes op de wangen
       int y = 46 + (int)lroundf(kijkY * .3f);

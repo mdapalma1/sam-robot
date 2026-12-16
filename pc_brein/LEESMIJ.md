@@ -134,3 +134,8 @@ Kernwoorden zijn genoeg: "kijk rechts" = "kijk naar rechts", "hoe laat" = "hoe l
 - **Dommelen** (Reachy Mini): 20 min niemand gezien of gehoord → SAM valt zelf in slaap. Een gezicht of "Sam" wekt hem. Instellen met `"dommelen_na_minuten"` in instellingen.json (0 = nooit). "Ga slapen" blijft slapen tot "word wakker".
 - **Firmware 2.2**, nog een stap: het oog aan de kant waar hij heen kijkt wordt tot 18 % groter (idee RoboEyes "curiosity", zelf gebouwd, GPL-code niet gebruikt). Uitzetten: `/instelling?nieuwsgierig=0`.
 - Lijst van alle projecten en wat ze hebben: `Downloads\SAM\documenten\opensource_functies_ronde2_17-12.md`.
+
+## 17-12 nacht, ronde 3 (nog niet met SAM getest)
+- **Karakters** (Reachy Mini profiles): "Sam, wees eens grappig" / "wees eens rustig" / "wees een butler" / "wees een piraat" / "praat als voor een kind" / "doe weer gewoon". De keuze blijft bewaard in `karakter.txt` (lokaal), en de AI past zijn toon aan. Vaste commando's blijven hetzelfde.
+- **Firmware 2.2**: een denkwolkje met drie puntjes tijdens het nadenken, en een draaiende wereldbol rechtsboven tijdens het opzoeken op internet (idee maxheadbox, zelf getekend).
+- `test_brein.py`: 22/22.

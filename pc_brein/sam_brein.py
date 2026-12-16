@@ -71,7 +71,13 @@ COMMANDO.update({
     "open de instellingen": ("app:instellingen", "Ik open de instellingen."),
     "open mijn downloads": ("app:downloads", "Ik open je downloads."), "open de agenda": ("app:agenda", "Ik open je agenda."),
     "doe de robot dans": ("dans:robot", None), "dans als een robot": ("dans:robot", None), "doe een blij dansje": ("dans:blij", None), "kijk eens rond": ("dans:rondkijken", None),
-    "paniek": ("dans:paniek", "Help help help!"), "doe een disco dansje": ("dans:disco", None),
+    "paniek": ("dans:paniek", "Help help help!"),
+    "wees eens grappig": ("karakter:grappig", "Oké, ik ga grappig doen. Hou je vast!"),
+    "wees eens rustig": ("karakter:rustig", "Goed. Ik doe rustig."),
+    "wees een butler": ("karakter:butler", "Zeker, meneer. Tot uw dienst."),
+    "wees een piraat": ("karakter:piraat", "Arr! Kapitein Sam aan boord!"),
+    "praat als voor een kind": ("karakter:kind", "Oké, ik praat makkelijk."),
+    "doe weer gewoon": ("karakter:gewoon", "Ik ben weer gewoon mezelf."), "wees weer jezelf": ("karakter:gewoon", "Ik ben weer gewoon mezelf."), "doe een disco dansje": ("dans:disco", None),
     "open google": ("open:https://www.google.nl", "Ik open Google."),
     "open spotify": ("open:https://open.spotify.com", "Ik open Spotify."),
     "open netflix": ("open:https://www.netflix.com", "Ik open Netflix."),
@@ -357,6 +363,9 @@ def voer_uit(robot, zin, stem):
         robot.uitdrukking("knipoog" if naam != "stil" else "verlegen", 1200)
     elif soort == "app":
         extra.open_programma(rest)
+    elif soort == "karakter":
+        if X.get("ai"):
+            X["ai"].zet_karakter(rest)
     elif soort == "dans":
         X["gezichten"].pauze(10)
         extra.dansje(robot, rest)
@@ -549,6 +558,10 @@ def doe_ai_actie(robot, ai, a, antwoord, hoorde, stem, al_gezegd):
         n = extra.open_programma(a["tekst"])
         zeg(robot, (antwoord if not al_gezegd and antwoord else f"Ik open {n}.") if n else "Dat programma mag ik niet openen.", stem)
         return True
+    if actie == "karakter":
+        ok = ai.zet_karakter((a.get("tekst") or "").lower().strip())
+        zeg_eens(antwoord or ("Goed, zo doe ik het." if ok else "Dat karakter ken ik niet."))
+        return not al_gezegd
     if actie == "dans":
         if not al_gezegd and antwoord:
             zeg(robot, antwoord, stem)
@@ -573,7 +586,7 @@ def doe_ai_actie(robot, ai, a, antwoord, hoorde, stem, al_gezegd):
     if actie == "internet":
         if not al_gezegd and antwoord:
             zeg(robot, antwoord, stem)
-        robot.uitdrukking("denken", 10000)
+        robot.uitdrukking("denken", 10000, v="wereld", vms=10000)   # 2.2: wereldbol tijdens het opzoeken
         t = ai.zoek_internet(a.get("vraag") or hoorde)
         zeg(robot, t or "Ik kon het niet opzoeken.", stem)
         return True
@@ -656,7 +669,7 @@ def stroom_van_pc():
 
 # ---------- hoofdlus ----------
 def main():
-    print("SAM-brein, versie 17-12 02:00 (geheugen, dansjes, programma's, dommelen, gezichten)")
+    print("SAM-brein, versie 17-12 03:00 (karakters, denkwolkje, geheugen, dansjes, dommelen)")
     ap = argparse.ArgumentParser()
     ap.add_argument("--pc-mic", action="store_true", help="luister via de laptop-microfoon in plaats van SAM")
     a = ap.parse_args()
