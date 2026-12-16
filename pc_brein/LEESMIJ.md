@@ -85,7 +85,7 @@ Kernwoorden zijn genoeg: "kijk rechts" = "kijk naar rechts", "hoe laat" = "hoe l
 - **Toestand** gaat mee naar de AI: oogstijl, kopstand, wifi, pc-volume, welk YouTube-nummer speelt, timer, wekker, herinneringen. Zo kan hij antwoorden op "hoe heet dit nummer?" en "hoe lang nog?".
 - Gesprek onthouden: dat deed het al (laatste 6 regels).
 
-**Firmware 2.1 (geschreven, NOG NIET GECOMPILEERD):**
+**Firmware 2.1 (OP SAM sinds 16-12 20:55):**
 - ademen (ogen licht op en neer);
 - plaatjes over de ogen (hart, boze ader, zweetdruppel, duizelig, blosjes), vanzelf bij liefdevol, boos, bezorgd, verward en verlegen, of via `/api/uitdrukking?v=hart&vms=3000`;
 - tijdens het praten kleine knikjes en daarna terug naar de oude stand;
@@ -93,4 +93,4 @@ Kernwoorden zijn genoeg: "kijk rechts" = "kijk naar rechts", "hoe laat" = "hoe l
 - snel opzij kijken en terug als vierde levensbeweging;
 - helderheid (`/api/instelling?helder=0..100`) en ademen aan/uit (`ademen=0/1`).
 - Versie 2.0 staat in `../vervallen/SAM_firmware_v2_0_backup_16-12`.
-- Compileren lukt nu niet: Windows Slim app-beheer blokkeert `arduino-cli.exe` in de tijdelijke map. Die beveiliging NIET uitzetten.
+- Lokaal compileren lukt niet meer: Slim app-beheer blokkeert `arduino-cli.exe` (NIET uitzetten). Bouwen gebeurt nu op GitHub: github.com/mdapalma1/sam-robot. Elke push bouwt de firmware; het nieuwste .bin staat onder Releases "firmware-nieuwste". 16-12 20:55: 2.1 via OTA op SAM gezet, status OK.
