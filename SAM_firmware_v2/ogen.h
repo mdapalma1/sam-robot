@@ -97,11 +97,16 @@ class Ogen {
   }
   void knipper() { if (knipStart == 0) knipStart = millis(); }
 
+  String tekst = "";               // 2.2: korte tekst in plaats van de ogen
+  uint32_t tekstTot = 0;
+  void zetTekst(const String &t, uint32_t ms) { tekst = t.substring(0, 40); tekstTot = millis() + constrain(ms, 300u, 15000u); }
   void zetVersiering(const String &v, uint32_t ms) { versiering = v; versieringTot = ms ? millis() + ms : 0; }
   void teken(bool tonen = true) {
     uint32_t nu = millis();
     if (versieringTot && nu >= versieringTot) { versiering = ""; versieringTot = 0; }
     adem = ademen ? 0.9f * sinf(nu * (2 * PI / 4200.0f)) : 0;
+    if (tekst.length() && nu < tekstTot) { tekenTekst(); if (tonen) scherm.display(); return; }
+    if (tekst.length()) tekst = "";
     float blink = 0;
     if (knipStart) {                         // 60 ms dicht, 90 ms open
       uint32_t t = nu - knipStart;
@@ -131,6 +136,24 @@ class Ogen {
  private:
   Adafruit_SSD1306 &scherm;
   float adem = 0;
+
+  void tekenTekst() {
+    // grote letters als het past (max 10 tekens per regel), anders klein; gecentreerd, max 2 regels groot / 5 regels klein
+    scherm.clearDisplay(); scherm.setTextColor(SSD1306_WHITE); scherm.setTextWrap(false);
+    int grootte = tekst.length() <= 20 ? 2 : 1, per = grootte == 2 ? 10 : 21, h = grootte == 2 ? 16 : 9;
+    String regels[5]; int n = 0; String rest = tekst;
+    while (rest.length() && n < (grootte == 2 ? 2 : 5)) {
+      int knip = rest.length() <= per ? rest.length() : rest.lastIndexOf(' ', per);
+      if (knip <= 0) knip = min((int)rest.length(), per);
+      regels[n++] = rest.substring(0, knip); rest = rest.substring(knip); rest.trim();
+    }
+    scherm.setTextSize(grootte);
+    int y0 = 32 - n * h / 2;
+    for (int i = 0; i < n; i++) {
+      int w = regels[i].length() * 6 * grootte;
+      scherm.setCursor(max(0, 64 - w / 2), y0 + i * h); scherm.print(regels[i]);
+    }
+  }
 
   // ---- plaatjes over de ogen (eigen tekeningen, idee uit StackChan avatar/decorators) ----
   void tekenVersiering(uint32_t nu) {

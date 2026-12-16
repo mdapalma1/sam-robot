@@ -66,6 +66,12 @@ import luisteren  # noqa: E402  (spraakmeter, fuzzy commando's)  (gezichten, tim
 COMMANDO.update({
     # websites en apps op de pc openen (in je standaardbrowser)
     "open youtube": ("open:https://www.youtube.com", "Ik open YouTube."),
+    "open notities": ("app:kladblok", "Ik open Kladblok."), "open het notitieblok": ("app:kladblok", "Ik open Kladblok."), "open de rekenmachine": ("app:rekenmachine", "Ik open de rekenmachine."),
+    "open de verkenner": ("app:verkenner", "Ik open de verkenner."), "open paint": ("app:paint", "Ik open Paint."),
+    "open de instellingen": ("app:instellingen", "Ik open de instellingen."),
+    "open mijn downloads": ("app:downloads", "Ik open je downloads."), "open de agenda": ("app:agenda", "Ik open je agenda."),
+    "doe de robot dans": ("dans:robot", None), "dans als een robot": ("dans:robot", None), "doe een blij dansje": ("dans:blij", None), "kijk eens rond": ("dans:rondkijken", None),
+    "paniek": ("dans:paniek", "Help help help!"), "doe een disco dansje": ("dans:disco", None),
     "open google": ("open:https://www.google.nl", "Ik open Google."),
     "open spotify": ("open:https://open.spotify.com", "Ik open Spotify."),
     "open netflix": ("open:https://www.netflix.com", "Ik open Netflix."),
@@ -227,6 +233,8 @@ def speciaal(robot, tekst, stem):
         antwoord = klok.zet_timer(tekst); gezicht = "knipoog"
     elif {"hoe", "lang", "nog"} <= w:
         antwoord = klok.hoe_lang()
+        if klok.timer_eind:
+            r = int(klok.timer_eind - time.time()); robot.api("tekst", t=f"{r // 60}:{r % 60:02d}", ms=5000)
     elif "wekker" in w and "uit" in w:
         klok.wekker = None; antwoord = "De wekker staat uit."
     elif "wekker" in w or {"wakker", "om"} <= w:
@@ -236,8 +244,11 @@ def speciaal(robot, tekst, stem):
         antwoord, gezicht = extra.weer(X["inst"])
     elif ("liedje" in w or "zing" in w) and not w & {"volgend", "volgende", "vorig", "vorige"}:
         gez.pauze(12); extra.liedje(robot); return True
-    elif "dansje" in w or "dans" in w:
-        gez.pauze(8); extra.dansje(robot); return True
+    elif "dansje" in w or "dans" in w or "paniek" in w:
+        soort = next((d for d in extra.DANSEN if d in w), "paniek" if "paniek" in w else None)
+        if "robot" in w:
+            soort = "robot"
+        gez.pauze(10); extra.dansje(robot, soort); return True
     else:
         return False
     if gezicht:
@@ -338,6 +349,11 @@ def voer_uit(robot, zin, stem):
             extra.media(naam, int(keer))
             print("  (mediatoets", naam, "x" + keer + ")")
         robot.uitdrukking("knipoog" if naam != "stil" else "verlegen", 1200)
+    elif soort == "app":
+        extra.open_programma(rest)
+    elif soort == "dans":
+        X["gezichten"].pauze(10)
+        extra.dansje(robot, rest)
     elif soort == "gezicht_leer":
         naam = X["inst"].get("naam", "Marco")
         X["gezichten"].onthoud(naam)
@@ -514,6 +530,17 @@ def doe_ai_actie(robot, ai, a, antwoord, hoorde, stem, al_gezegd):
         else:
             robot.api("instelling", stijl=nr)
             zeg_eens(antwoord or f"Kijk, {st[nr]} oogjes.")
+        return True
+    if actie == "programma" and a.get("tekst"):
+        n = extra.open_programma(a["tekst"])
+        zeg(robot, (antwoord if not al_gezegd and antwoord else f"Ik open {n}.") if n else "Dat programma mag ik niet openen.", stem)
+        return True
+    if actie == "dans":
+        if not al_gezegd and antwoord:
+            zeg(robot, antwoord, stem)
+        if X.get("gezichten"):
+            X["gezichten"].pauze(10)
+        extra.dansje(robot, (a.get("tekst") or "").lower() or None)
         return True
     if actie == "kijken":
         robot.uitdrukking("nieuwsgierig", 4000)

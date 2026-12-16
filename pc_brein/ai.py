@@ -20,7 +20,7 @@ HIER = os.path.dirname(os.path.abspath(__file__))
 SLEUTEL = os.path.join(HIER, "gemini_sleutel.txt")
 KOSTEN = os.path.join(HIER, "ai_kosten.json")
 ACTIES = ["youtube_speel", "youtube_zoek", "youtube_nummer", "commando", "timer", "herinnering", "herinneringen_lijst",
-          "herinnering_stop", "kop", "volume", "helderheid", "oogstijl", "kijken", "internet"]
+          "herinnering_stop", "kop", "volume", "helderheid", "oogstijl", "kijken", "internet", "programma", "dans"]
 UITDRUKKINGEN = ["blij", "enthousiast", "nieuwsgierig", "verrast", "geconcentreerd", "sceptisch", "verward", "boos",
                  "verdrietig", "bezorgd", "verlegen", "liefdevol", "knipoog", "rust"]
 
@@ -48,6 +48,9 @@ Je KUNT dingen doen op Marco's computer en met je kop. Vraagt iemand daarom, zet
   getal: commando 'geluid harder' / 'geluid zachter'.
 - helderheid: helderheid van je oogjes ('procent' 0..100).
 - oogstijl: andere oogjes ('tekst' = naam uit de stijlenlijst).
+- programma: een programma op de computer openen ('tekst' = kladblok, rekenmachine, verkenner, paint, instellingen,
+  taakbeheer, downloads, camera, klok, agenda of mail). Andere programma's kun je niet openen; zeg dat dan eerlijk.
+- dans: een dansje doen ('tekst' = blij, robot, paniek, rondkijken of disco).
 - kijken: als iemand vraagt wat je ziet, wie er is, wat iets is, hoe iets eruitziet ('vraag' = wat je moet bekijken).
   Je antwoord wordt dan vervangen door wat je op de foto ziet, dus zet in 'antwoord' alleen iets korts als "Even kijken."
 - internet: actuele dingen die je niet zeker weet (nieuws, uitslagen, weer elders, prijzen, openingstijden) ('vraag').

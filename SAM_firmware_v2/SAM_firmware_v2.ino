@@ -35,7 +35,7 @@
 #include "ogen.h"
 #include "pagina.h"
 
-#define SAM_VERSIE "2.1"
+#define SAM_VERSIE "2.2"
 
 // ---- pinnen ----
 const int PIN_PCA_SDA = D4, PIN_PCA_SCL = D5;
@@ -76,6 +76,8 @@ float pan = 0, kantel = 0, doelPan = 0, doelKantel = 0, trimPan = 0, trimKantel 
 bool servosAan = false, leven = true, slapen = false, geluidAan = true;
 bool camVolgen = true, micReageren = true, camSpiegel = false, camOmkeren = false;
 int volume = 30;
+uint32_t oogDriftTijd = 0;                 // 2.2: ogen dwalen af en toe een beetje af zonder dat de kop beweegt
+float oogDriftX = 0, oogDriftY = 0, oogDriftDoelX = 0, oogDriftDoelY = 0;
 uint32_t praatKnik = 0, blikTerug = 0;      // 2.1: bewegen tijdens praten, snel opzij kijken en terug
 float praatPan = 0, praatKantel = 0, blikPan = 0, blikKantel = 0;
 int helder = 100;                          // 2.1: helderheid oogjes in %
@@ -555,6 +557,9 @@ void webRoutes() {
     if (nieuw) zetUitdrukking("blij", 1200);
     ok();
   });
+  server.on("/api/tekst", HTTP_GET, []() {         // 2.2: korte tekst op het scherm (timer, wat hij verstond ...)
+    ogen.zetTekst(server.arg("t"), server.hasArg("ms") ? server.arg("ms").toInt() : 3000); ok();
+  });
   server.on("/api/knipper", HTTP_GET, []() { bediend(); ogen.knipper(); ok(); });
   server.on("/api/instelling", HTTP_GET, []() {
     auto b = [](const char *k, bool &v) { if (server.hasArg(k)) { v = server.arg(k) == "1"; prefs.putBool(k, v); } };
@@ -753,8 +758,18 @@ void loop() {
     // (kop naar links gedraaid = ogen links op het scherm, kop omhoog = ogen hoger)
     float vx = ((doelPan - pan) * 0.35f + pan * 0.28f) * KIJK_TEKEN;
     float vy = -(doelKantel - kantel) * 0.35f - kantel * 0.28f;
-    ogen.kijkX += (constrain(vx, -20.0f, 20.0f) - ogen.kijkX) * 0.35f;
-    ogen.kijkY += (constrain(vy, -9.0f, 9.0f) - ogen.kijkY) * 0.35f;
+    // 2.2: micro-uitdrukking (StackChan idle_expression): 70 % even wegkijken met alleen de ogen, anders terug naar het midden
+    if (nu >= oogDriftTijd) {
+      bool rustig = leven && !slapen && ogen.uitdrukking != "praten" && !servosAan;
+      if (rustig && random(100) < 70) { oogDriftDoelX = random(-8, 9); oogDriftDoelY = random(-4, 5); }
+      else { oogDriftDoelX = 0; oogDriftDoelY = 0; }
+      oogDriftTijd = nu + random(1500, 4500);
+    }
+    if (servosAan) { oogDriftDoelX = 0; oogDriftDoelY = 0; }
+    oogDriftX += (oogDriftDoelX - oogDriftX) * 0.25f;
+    oogDriftY += (oogDriftDoelY - oogDriftY) * 0.25f;
+    ogen.kijkX += (constrain(vx + oogDriftX, -20.0f, 20.0f) - ogen.kijkX) * 0.35f;
+    ogen.kijkY += (constrain(vy + oogDriftY, -9.0f, 9.0f) - ogen.kijkY) * 0.35f;
     // pupil: kijkt alvast naar waar de kop heen gaat, en een beetje mee met de stand van de kop
     float doelPX = (doelPan - pan) / 20.0f * KIJK_TEKEN + pan / 120.0f * KIJK_TEKEN;
     float doelPY = -(doelKantel - kantel) / 12.0f - kantel / 60.0f;

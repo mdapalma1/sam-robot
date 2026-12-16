@@ -97,8 +97,14 @@ def lijkt_op(tekst, zinnen, drempel=86):
         from rapidfuzz import fuzz, process
     except Exception:
         return None
-    r = process.extractOne(tekst, list(zinnen), scorer=fuzz.token_set_ratio)
+    r = process.extractOne(tekst, list(zinnen), scorer=_score)
     return r[0] if r and r[1] >= drempel else None
+
+
+def _score(a, b, **_):
+    """token_set alleen is te los ('open' = 'open youtube' = 100); daarom ook de volgorde-score meewegen."""
+    from rapidfuzz import fuzz
+    return min(fuzz.token_set_ratio(a, b), fuzz.token_sort_ratio(a, b) + 10)
 
 
 def beste_met_score(tekst, zinnen):
@@ -107,5 +113,5 @@ def beste_met_score(tekst, zinnen):
         from rapidfuzz import fuzz, process
     except Exception:
         return None, 0
-    r = process.extractOne(tekst, list(zinnen), scorer=fuzz.token_set_ratio)
+    r = process.extractOne(tekst, list(zinnen), scorer=_score)
     return (r[0], r[1]) if r else (None, 0)

@@ -104,6 +104,8 @@ class Klok:
         while True:
             time.sleep(1)
             nu = time.time()
+            if self.timer_eind and 0 < self.timer_eind - nu <= 10:      # laatste 10 seconden aftellen op het scherm
+                self.robot.api("tekst", t=str(int(self.timer_eind - nu + .5)), ms=1100)
             if self.timer_eind and nu >= self.timer_eind:
                 self.timer_eind = None
                 for _ in range(2):
@@ -204,11 +206,29 @@ def liedje(robot):
     robot.kijk(0, 0)
 
 
-def dansje(robot):
-    robot.uitdrukking("enthousiast", 5000)
-    for p, k in [(-25, 5), (25, 5), (-25, -10), (25, -10), (0, 15), (0, -15), (-30, 0), (30, 0), (0, 0)]:
+# Dansjes als reeks standen (pan, kantel, uitdrukking, duur s); idee uit StackChan modifiers/dance.h (Happy/Robot/Panic/Look Around)
+DANSEN = {
+    "blij": [(0, 0, "blij", .5), (-12, 0, "blij", .8), (12, 0, "blij", .8), (-12, 0, "blij", .8), (12, 0, "blij", .8), (0, 0, "blij", .5)],
+    "robot": [(0, 0, "geconcentreerd", .5), (40, 0, "geconcentreerd", .4), (40, -15, "geconcentreerd", .4),
+              (-40, -15, "geconcentreerd", .6), (-40, 0, "geconcentreerd", .4), (0, 0, "geconcentreerd", .4)],
+    "paniek": [(0, 0, "verrast", .1), (18, 8, "verrast", .1), (-18, -8, "verrast", .1), (18, 8, "verrast", .1),
+               (-18, -8, "verrast", .1), (18, 8, "verrast", .1), (0, 0, "bezorgd", .6)],
+    "rondkijken": [(0, 0, "nieuwsgierig", .5), (-35, 5, "nieuwsgierig", 1.2), (35, 5, "nieuwsgierig", 1.4), (0, 10, "nieuwsgierig", .8),
+                   (0, -10, "nieuwsgierig", .8), (0, 0, "rust", .5)],
+    "disco": [(-25, 5, "enthousiast", .35), (25, 5, "enthousiast", .35), (-25, -10, "enthousiast", .35), (25, -10, "enthousiast", .35),
+              (0, 15, "enthousiast", .35), (0, -15, "enthousiast", .35), (-30, 0, "enthousiast", .35), (30, 0, "enthousiast", .35), (0, 0, "blij", .35)],
+}
+
+
+def dansje(robot, soort=None):
+    soort = soort if soort in DANSEN else random.choice(["blij", "disco", "robot"])
+    vorige = None
+    for p, k, u, t in DANSEN[soort]:
+        if u != vorige:
+            robot.uitdrukking(u, int(t * 1000) + 1500); vorige = u
         robot.kijk(p, k)
-        time.sleep(.35)
+        time.sleep(t)
+    return soort
 
 
 # ---------- gezichten volgen + uit zichzelf groeten ----------
@@ -428,3 +448,24 @@ def youtube_toets(soort):
     if shift:
         u.keybd_event(shift, 0, 2, 0)
     return True
+
+
+# ---------- programma's op de pc openen (vaste, veilige lijst; idee uit Xiaozhi 'PC desktop operation') ----------
+PROGRAMMAS = {
+    "kladblok": ["notepad.exe"], "rekenmachine": ["calc.exe"], "verkenner": ["explorer.exe"],
+    "paint": ["mspaint.exe"], "instellingen": ["explorer.exe", "ms-settings:"], "taakbeheer": ["taskmgr.exe"],
+    "downloads": ["explorer.exe", os.path.join(os.path.expanduser("~"), "Downloads")],
+    "camera": ["explorer.exe", "microsoft.windows.camera:"], "klok": ["explorer.exe", "ms-clock:"],
+    "agenda": ["explorer.exe", "outlookcal:"], "mail": ["explorer.exe", "mailto:"],
+}
+
+
+def open_programma(naam):
+    """Opent alleen programma's uit PROGRAMMAS. Geeft de gebruikte naam terug of None."""
+    import subprocess
+    naam = (naam or "").lower().strip()
+    sleutel = naam if naam in PROGRAMMAS else next((k for k in PROGRAMMAS if k in naam or naam in k), None)
+    if not sleutel:
+        return None
+    subprocess.Popen(PROGRAMMAS[sleutel])
+    return sleutel
