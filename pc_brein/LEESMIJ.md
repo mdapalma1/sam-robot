@@ -105,3 +105,15 @@ Kernwoorden zijn genoeg: "kijk rechts" = "kijk naar rechts", "hoe laat" = "hoe l
   - ruisfilter RNNoise (`pyrnnoise`);
   - openWakeWord (heeft scikit-learn nodig). Een eigen "Sam"-model moet daarnaast getraind worden (Colab-notebook van openWakeWord). Wekwoord blijft dus Vosk.
 - Geïnstalleerd in de x64-Python: rapidfuzz, onnxruntime, openwakeword, pyrnnoise (de laatste twee werken niet, zie hierboven).
+
+## 17-12 nacht (zonder SAM gebouwd, nog niet met SAM getest)
+- **Gezichten herkennen** (SFace, `modellen/face_recognition_sface_2021dec.onnx`, Apache-2.0, 37 MB, uit opencv_zoo):
+  - "Sam, onthoud mijn gezicht": 3-4 s recht in de camera kijken. Naam uit `instellingen.json` → `"naam"` (standaard Marco).
+  - "Sam, ken je mij?" / "wie ben ik?", en "Sam, vergeet mijn gezicht".
+  - Groet met naam ("Hé Marco, daar ben je weer!"). Een onbekende: "Jou ken ik nog niet. Wie ben jij?"
+  - De AI weet wie de camera ziet.
+  - Kenmerken staan ALLEEN lokaal in `gezichten.json` (staat in .gitignore, gaat nooit naar GitHub of Google).
+  - Getest: het model laadt (0,07 s per gezicht), en leren/herkennen werkt technisch. Met een echt gezicht nog niet getest.
+- **Bevestigen bij twijfel** (zonder AI, of als het AI-budget op is): lijkt wat je zei half op een commando (65-85/100), dan vraagt SAM "Bedoel je: ...?". Antwoord binnen 10 s "ja" of "nee", zonder "Sam".
+- Nieuwe commando's: "kijk naar boven", "kijk naar beneden".
+- **`test_brein.py`**: test zonder SAM (Windows-stem → Vosk → commando). 17-12: 14/14 goed.

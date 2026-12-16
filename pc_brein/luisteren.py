@@ -99,3 +99,13 @@ def lijkt_op(tekst, zinnen, drempel=86):
         return None
     r = process.extractOne(tekst, list(zinnen), scorer=fuzz.token_set_ratio)
     return r[0] if r and r[1] >= drempel else None
+
+
+def beste_met_score(tekst, zinnen):
+    """(zin, score 0..100) van het meest gelijkende commando, of (None, 0)."""
+    try:
+        from rapidfuzz import fuzz, process
+    except Exception:
+        return None, 0
+    r = process.extractOne(tekst, list(zinnen), scorer=fuzz.token_set_ratio)
+    return (r[0], r[1]) if r else (None, 0)

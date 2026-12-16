@@ -40,7 +40,8 @@ COMMANDO = {
     "welke dag is het": ("dag", None),
     "kijk naar links": ("kijk:-35:0", "Ik kijk naar links."),
     "kijk naar rechts": ("kijk:35:0", "Ik kijk naar rechts."),
-    "kijk omhoog": ("kijk:0:15", "Ik kijk omhoog."),
+    "kijk omhoog": ("kijk:0:15", "Ik kijk omhoog."), "kijk naar boven": ("kijk:0:15", "Ik kijk omhoog."),
+    "kijk naar beneden": ("kijk:0:-25", "Ik kijk omlaag."),
     "kijk omlaag": ("kijk:0:-25", "Ik kijk omlaag."),
     "kijk naar mij": ("kijk:0:0", "Ik kijk naar je."),
     "ga slapen": ("slapen:1", "Welterusten."),
@@ -73,6 +74,8 @@ COMMANDO.update({
     "open de radio": ("open:https://www.nporadio2.nl/live", "Ik zet de radio aan."),
     "zie je mij": ("zien", None),
     "zoek op youtube": ("youtube_zoek", None),
+    "onthoud mijn gezicht": ("gezicht_leer", None), "leer mijn gezicht": ("gezicht_leer", None),
+    "vergeet mijn gezicht": ("gezicht_vergeet", None), "wie ben ik": ("gezicht_wie", None), "ken je mij": ("gezicht_wie", None),
     "sla de reclame over": ("overslaan", "Ik let op de knop."), "reclame overslaan": ("overslaan", "Ik let op de knop."),
     "geluid harder": ("media:harder:5", None), "harder": ("media:harder:5", None), "veel harder": ("media:harder:10", None),
     "geluid zachter": ("media:zachter:5", None), "zachter": ("media:zachter:5", None), "veel zachter": ("media:zachter:10", None),
@@ -86,7 +89,8 @@ COMMANDO.update({
     "speel de eerste": ("yt_nr:1", None), "speel de tweede": ("yt_nr:2", None), "speel de derde": ("yt_nr:3", None),
     "hoeveel mensen zie je": ("zien", None),
 })
-GRAMMATICA = sorted(set(WEKWOORDEN + list(COMMANDO) + extra.EXTRA_GRAMMATICA + ["[unk]"]))
+JA, NEE = ("ja", "ja graag", "ja dat bedoel ik", "precies"), ("nee", "nee dank je", "laat maar")
+GRAMMATICA = sorted(set(WEKWOORDEN + list(COMMANDO) + extra.EXTRA_GRAMMATICA + list(JA) + list(NEE) + ["[unk]"]))
 X = {}   # klok, gezichten, inst (gezet in main)
 LUISTERTIJD = 5.0          # seconden na "Hé Sam" om een commando te zeggen
 RATE = 16000
@@ -334,6 +338,18 @@ def voer_uit(robot, zin, stem):
             extra.media(naam, int(keer))
             print("  (mediatoets", naam, "x" + keer + ")")
         robot.uitdrukking("knipoog" if naam != "stil" else "verlegen", 1200)
+    elif soort == "gezicht_leer":
+        naam = X["inst"].get("naam", "Marco")
+        X["gezichten"].onthoud(naam)
+        robot.uitdrukking("geconcentreerd", 4000)
+        antwoord = "Kijk me even recht aan, dan onthoud ik je gezicht."
+    elif soort == "gezicht_vergeet":
+        X["gezichten"].vergeet(X["inst"].get("naam", "Marco"))
+        antwoord = "Ik ben je gezicht vergeten."
+    elif soort == "gezicht_wie":
+        w = X["gezichten"].wie_zie_ik()
+        antwoord = (f"Jij bent {w}!" if w else "Ik herken je niet. Zeg: Sam, onthoud mijn gezicht."
+                    if X["gezichten"].ziet_iemand() else "Ik zie niemand.")
     elif soort == "overslaan":
         import youtube
         import edge_bediening
@@ -422,6 +438,10 @@ def toestand(robot):
             delen.append(f"wekker {k.wekker:%H:%M}")
         if k.herinneringen:
             delen.append("herinneringen: " + "; ".join(f"{t:%H:%M} {x}" for t, x in k.herinneringen[:5]))
+    g = X.get("gezichten")
+    if g:
+        w = g.wie_zie_ik()
+        delen.append(f"je camera ziet nu {w}" if w else ("je ziet iemand die je niet kent" if g.ziet_iemand() else "je ziet niemand"))
     delen.append(f"brein draait sinds {X.get('start', datetime.datetime.now()):%H:%M}")
     return ". ".join(delen) + "."
 
@@ -595,7 +615,7 @@ def stroom_van_pc():
 
 # ---------- hoofdlus ----------
 def main():
-    print("SAM-brein, versie 16-12 23:30 (spraakmeter, fuzzy commando's, camera, internet, herinneringen)")
+    print("SAM-brein, versie 17-12 00:15 (gezichten herkennen, bevestigen bij twijfel, spraakmeter)")
     ap = argparse.ArgumentParser()
     ap.add_argument("--pc-mic", action="store_true", help="luister via de laptop-microfoon in plaats van SAM")
     a = ap.parse_args()
@@ -676,6 +696,21 @@ def main():
                 wakker_tot = time.time() + LUISTERTIJD
                 robot.uitdrukking("luisteren", kop=1)      # 2.1: kopje op, ik luister
                 break
+        tw = X.get("twijfel")
+        if tw and time.time() < tw[1] and (tekst in JA or tekst in NEE):
+            X["twijfel"] = None
+            zin_ok = tw[0] if tekst in JA else None
+            def bevestigd(z=zin_ok):
+                with bezig:
+                    if z:
+                        voer_uit(robot, z, inst["stem"])
+                    else:
+                        zeg(robot, "Oké, laat maar.", inst["stem"])
+                    rec.Reset()
+                    X["doorluisteren_tot"] = time.time() + 6
+            threading.Thread(target=bevestigd, daemon=True).start()
+            wakker_tot = 0
+            continue
         vervolg = False
         if not wakker_tot and time.time() < X.get("doorluisteren_tot", 0):
             wakker_tot = time.time() + 1                 # vervolgzin zonder "Sam" (alleen vaste commando's, geen AI:
@@ -699,7 +734,14 @@ def main():
                 elif t and zoek_commando(t) and past_goed(t):
                     voer_uit(robot, zoek_commando(t), inst["stem"])
                 else:
-                    antwoord_vrij(robot, t, inst["stem"], geluid)
+                    ai = X.get("ai")
+                    zin, score = luisteren.beste_met_score(t, COMMANDO) if t else (None, 0)
+                    if zin and 65 <= score < 86 and not (ai and ai.beschikbaar()[0]):
+                        X["twijfel"] = (zin, time.time() + 10)      # 16-12: bij twijfel vragen (zonder AI)
+                        robot.uitdrukking("nieuwsgierig", 3000)
+                        zeg(robot, f"Bedoel je: {zin}?", inst["stem"])
+                    else:
+                        antwoord_vrij(robot, t, inst["stem"], geluid)
                 rec.Reset()
                 X["doorluisteren_tot"] = time.time() + 6     # vervolgvraag mag zonder "Sam"
         threading.Thread(target=doe, daemon=True).start()

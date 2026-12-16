@@ -222,6 +222,9 @@ class Gezichten:
         self.laatst_gezien = 0.0
         self.laatste_groet = 0.0
         self.aantal = 0
+        self.wie, self.wie_tijd = None, 0.0          # 16-12: herkend gezicht (SFace), alleen lokaal bewaard
+        self.leren = None                            # (naam, [kenmerken], eindtijd) tijdens "onthoud mijn gezicht"
+        self.bekenden = self._lees_bekenden()
         self.ok = False
         try:
             import cv2  # noqa: F401
@@ -231,6 +234,49 @@ class Gezichten:
         if self.ok:
             threading.Thread(target=self._loop, daemon=True).start()
 
+    _BEKENDEN = os.path.join(HIER, "gezichten.json")    # NOOIT delen (staat in .gitignore)
+
+    def _lees_bekenden(self):
+        try:
+            return json.load(open(self._BEKENDEN, encoding="utf-8"))
+        except Exception:
+            return {}
+
+    def onthoud(self, naam):
+        """Verzamelt 3 s lang kenmerken van het grootste gezicht en bewaart ze onder 'naam'."""
+        self.leren = (naam, [], time.time() + 4)
+
+    def vergeet(self, naam):
+        self.bekenden.pop(naam, None)
+        json.dump(self.bekenden, open(self._BEKENDEN, "w", encoding="utf-8"))
+
+    def wie_zie_ik(self):
+        return self.wie if time.time() - self.wie_tijd < 4 else None
+
+    def _herken(self, rec, img, gezicht):
+        import numpy as np
+        k = rec.feature(rec.alignCrop(img, gezicht)).flatten()
+        k = k / (np.linalg.norm(k) + 1e-9)
+        if self.leren:
+            naam, lijst, eind = self.leren
+            lijst.append(k.tolist())
+            if time.time() > eind or len(lijst) >= 8:
+                self.leren = None
+                if len(lijst) >= 3:
+                    self.bekenden[naam] = lijst
+                    json.dump(self.bekenden, open(self._BEKENDEN, "w", encoding="utf-8"))
+                    self.zeg(f"Ik ken je nu, {naam}.")
+                else:
+                    self.zeg("Ik zag je niet goed genoeg. Kijk me even recht aan en vraag het nog eens.")
+            return
+        beste, score = None, 0.0
+        for naam, lijst in self.bekenden.items():
+            sc = max(float(np.dot(k, np.array(v))) for v in lijst)
+            if sc > score:
+                beste, score = naam, sc
+        if beste and score >= 0.40:                      # SFace: cosinus >= 0,363 is dezelfde persoon; iets strenger
+            self.wie, self.wie_tijd = beste, time.time()
+
     def pauze(self, s=8):
         self.pauze_tot = time.time() + s
 
@@ -238,6 +284,14 @@ class Gezichten:
         import cv2
         import numpy as np
         det = cv2.FaceDetectorYN.create(os.path.join(HIER, "modellen", "face_detection_yunet_2023mar.onnx"), "", (320, 240), 0.75)
+        rec = None
+        sf = os.path.join(HIER, "modellen", "face_recognition_sface_2021dec.onnx")
+        if os.path.exists(sf):
+            try:
+                rec = cv2.FaceRecognizerSF.create(sf, "")
+            except Exception as e:
+                print("(gezichten herkennen uit:", e, ")")
+        volgende_herkenning = 0.0
         fouten = 0
         while True:
             try:
@@ -256,7 +310,14 @@ class Gezichten:
             if f is None or time.time() < self.pauze_tot:
                 time.sleep(.15)
                 continue
-            x, y, fw, fh = max(f, key=lambda r: r[2] * r[3])[:4]
+            groot = max(f, key=lambda r: r[2] * r[3])
+            x, y, fw, fh = groot[:4]
+            if rec is not None and (self.leren or time.time() >= volgende_herkenning):
+                volgende_herkenning = time.time() + 1.5
+                try:
+                    self._herken(rec, img, groot)
+                except Exception as e:
+                    print("(herkennen mislukt:", e, ")")
             dx, dy = (x + fw / 2) / w * 2 - 1, (y + fh / 2) / h * 2 - 1
             nu = time.time()
             weg = nu - self.laatst_gezien
@@ -269,9 +330,15 @@ class Gezichten:
             time.sleep(.1)
 
     def _groet(self, weg):
+        time.sleep(1.6)                                  # even tijd om te herkennen wie het is
+        naam = self.wie_zie_ik()
         u = datetime.datetime.now().hour
         dagdeel = "Goedemorgen" if 5 <= u < 12 else "Goedemiddag" if u < 18 else "Goedenavond" if u < 23 else "Hoi"
-        if weg > 6 * 3600:
+        if naam:
+            zin = f"{dagdeel} {naam}! Fijn je te zien." if weg > 6 * 3600 else random.choice([f"Hé {naam}, daar ben je weer!", f"Hoi {naam}!"])
+        elif self.bekenden:
+            zin = f"{dagdeel}! Jou ken ik nog niet. Wie ben jij?"
+        elif weg > 6 * 3600:
             zin = f"{dagdeel}! Fijn je te zien."
         else:
             zin = random.choice(["Hé, daar ben je weer!", f"{dagdeel}! Ik had je al gemist.", "Hoi! Ik zie je."])
