@@ -242,8 +242,11 @@ def naar_pcm16k(wav_pad):
     try:                                           # 17-12: luider voor SAM's kleine speaker (Windows-stem piekt maar op ± 50 %)
         import numpy as np
         a = np.frombuffer(data, np.int16).astype(np.float32) / 32768.0
+        X_ = np.fft.rfft(a); fr = np.fft.rfftfreq(len(a), 1 / RATE)    # lage brom eruit (kleine speaker kan die niet maken),
+        X_ *= np.clip((fr - 180) / 220, 0, 1) * (1 + 0.6 * np.exp(-((fr - 2500) / 1200) ** 2))  # en 2-3 kHz iets naar voren
+        a = np.fft.irfft(X_, len(a)).astype(np.float32)
         rms = float(np.sqrt((a ** 2).mean())) + 1e-6
-        a = np.tanh(a * min(8.0, 0.22 / rms)) * 0.97   # zacht afgeronde pieken: harder zonder kraken door oversturen
+        a = np.tanh(a * min(14.0, 0.45 / rms)) * 0.97   # stevig samengedrukt, pieken zacht afgerond: bijna zo luid als een piepje
         data = (a * 32767).astype(np.int16).tobytes()
     except ImportError:
         pass
