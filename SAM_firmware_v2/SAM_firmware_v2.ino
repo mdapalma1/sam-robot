@@ -57,7 +57,7 @@ const float CAM_HOEK_H = 66.0f, CAM_HOEK_V = 50.0f;  // beeldhoek OV2640/OV3660 
 // ---- geluid ----
 const int GELUID_RATE = 16000;
 const int VOLUME_MAX_AMP = 27850;               // 85 % van 32767 (X3: zekering)
-const bool VERSTERKER_UIT = true;               // 15-12: versterker defect (gelijkspanning op speaker) -> geen I2S-uitgang tot de nieuwe er is
+const bool VERSTERKER_UIT = false;              // 17-12: nieuwe versterker aangesloten (15-12: oude was defect)
 
 Adafruit_SSD1306 oled(128, 64, &Wire, -1);
 Adafruit_PWMServoDriver pca(0x40, Wire);
