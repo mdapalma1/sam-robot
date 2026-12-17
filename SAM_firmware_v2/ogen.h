@@ -250,14 +250,13 @@ class Ogen {
         else if (e > .40f && ((x + 2 * y) % 4 == 0)) scherm.drawPixel(x, y, W); // blauwe plek (stippels)
       }
     // het oog: amandel, maar boven afgedekt door het ooglid -> alleen een smal spleetje zichtbaar
-    float hw = 11 + 2 * k, hh = 7;
-    int oogY = ey + 3, lid = oogY + (int)lroundf(hh * (.15f + .45f * k));     // hoe dikker, hoe verder dicht
+    float hw = 12 + 2 * k, hh = 8;
+    int oogY = ey + 3, lid = oogY + (int)lroundf(hh * (.05f + .35f * k));     // hoe dikker, hoe verder dicht
     for (int y = oogY - (int)hh; y <= oogY + (int)hh; y++)
       for (int x = ex - (int)hw; x <= ex + (int)hw; x++) {
         float e = ((x - ex) / hw) * ((x - ex) / hw) + ((y - oogY) / hh) * ((y - oogY) / hh);
         if (e <= 1.0f) scherm.drawPixel(x, y, y >= lid ? W : Z);
       }
-    scherm.fillCircle(ex, oogY + (int)hh - 2, 2, Z);                            // pupilletje dat net onder het lid uitkijkt
     for (int x = ex - (int)hw - 2; x <= ex + (int)hw + 2; x++) {                // dik, hangend ooglid (3 px, gebogen)
       float t = (x - ex) / (hw + 2);
       int y = lid - 2 - (int)lroundf((1 - t * t) * 3);
@@ -284,7 +283,7 @@ class Ogen {
       scherm.fillCircle(klapX, klapY, 2, SSD1306_INVERSE);          // het inslagpuntje
     } else {                                                         // pleister op de plek van de inslag
       // 2.2b: grote pleister (± 46x20), schuin geplakt: twee lagen, gaatjes en een wit kussentje in het midden
-      int x = constrain((int)klapX, 24, 104), y = constrain((int)klapY, 12, 52);
+      int x = klapKant < 0 ? 37 : 91, y = 10;                       // 2.2c: op het voorhoofd boven het dikke oog, zodat dat zichtbaar blijft
       const uint16_t W = SSD1306_WHITE, Z = SSD1306_BLACK;
       for (int i = -23; i <= 23; i++) {                           // schuine band: elke kolom een stukje omlaag
         int yy = y + i / 6;
