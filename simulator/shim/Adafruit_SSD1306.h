@@ -73,6 +73,8 @@ class Adafruit_SSD1306 {
     if (c == SSD1306_INVERSE) px[y][x] ^= 1; else px[y][x] = c ? 1 : 0;
   }
   void hLijn(int x, int y, int w, int c) { for (int i = 0; i < w; i++) drawPixel(x + i, y, c); }
+  void drawFastHLine(int x, int y, int w, int c) { hLijn(x, y, w, c); }
+  void drawFastVLine(int x, int y, int h, int c) { for (int j = 0; j < h; j++) drawPixel(x, y + j, c); }
   void fillScreen(int c) { for (int y = 0; y < 64; y++) hLijn(0, y, 128, c); }
   void fillRect(int x, int y, int w, int h, int c) { for (int j = 0; j < h; j++) hLijn(x, y + j, w, c); }
   void drawRect(int x, int y, int w, int h, int c) {

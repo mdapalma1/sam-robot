@@ -48,7 +48,8 @@ int main() {
     film(x.e, x.ms + 200);
   }
   // 4. klap
-  begin("verward"); ogen.startKlap(); film("klap", 10300, 100);
+  begin("verward"); ogen.startKlap(); film("klap", 14300, 100);
+  begin("verward"); ogen.stijl = 10; ogen.startKlap(); film("klap_sterretjes", 14300, 100);
   // 5. versieringen
   const char *V[] = {"hart", "ader", "zweet", "duizelig", "blos", "denken", "wereld"};
   for (auto v : V) { begin("rust"); ogen.zetVersiering(v, 3000); char n[40]; snprintf(n, sizeof n, "versiering_%s", v); film(n, 2000); }

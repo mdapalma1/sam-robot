@@ -203,7 +203,7 @@ class Ogen {
   int8_t klapX = 0, klapY = 0, klapKant = 0;      // inslagpunt en welk oog dik wordt (-1 links, 1 rechts)
   uint8_t barstN = 0;
   int8_t barst[44][4];                            // lijnstukjes x0,y0,x1,y1
-  static const uint32_t KLAP_BARST = 6500, KLAP_EIND = 10000;
+  static const uint32_t KLAP_BARST = 6000, KLAP_EIND = 14000;   // 6 s barsten, daarna 8 s pleister
   void startKlap() {
     klapStart = millis(); if (!klapStart) klapStart = 1;
     klapKant = random(2) ? 1 : -1;
@@ -236,8 +236,8 @@ class Ogen {
     if (!klapBezig()) return 0;
     uint32_t t = nu - klapStart;
     if (t < 300) return .22f * t / 300.0f;
-    if (t < 6000) return .22f;
-    return .22f * (1 - (t - 6000) / 4000.0f);
+    if (t < 10000) return .22f;
+    return .22f * (1 - (t - 10000) / 4000.0f);
   }
   void tekenKlap(uint32_t nu) {
     if (!klapStart) return;
@@ -248,11 +248,19 @@ class Ogen {
       for (int i = 0; i < barstN; i++) scherm.drawLine(barst[i][0], barst[i][1], barst[i][2], barst[i][3], SSD1306_INVERSE);
       scherm.fillCircle(klapX, klapY, 2, SSD1306_INVERSE);          // het inslagpuntje
     } else {                                                         // pleister op de plek van de inslag
-      int x = klapX, y = klapY;
-      scherm.fillRoundRect(x - 11, y - 4, 23, 9, 3, SSD1306_BLACK);
-      scherm.drawRoundRect(x - 11, y - 4, 23, 9, 3, SSD1306_WHITE);
-      scherm.drawRect(x - 4, y - 3, 9, 7, SSD1306_WHITE);
-      for (int i = -1; i <= 1; i++) { scherm.drawPixel(x - 8, y + i * 2, SSD1306_WHITE); scherm.drawPixel(x + 8, y + i * 2, SSD1306_WHITE); }
+      // 2.2b: grote pleister (± 46x20), schuin geplakt: twee lagen, gaatjes en een wit kussentje in het midden
+      int x = constrain((int)klapX, 24, 104), y = constrain((int)klapY, 12, 52);
+      const uint16_t W = SSD1306_WHITE, Z = SSD1306_BLACK;
+      for (int i = -23; i <= 23; i++) {                           // schuine band: elke kolom een stukje omlaag
+        int yy = y + i / 6;
+        scherm.drawFastVLine(x + i, yy - 10, 21, Z);
+        scherm.drawPixel(x + i, yy - 10, W); scherm.drawPixel(x + i, yy + 10, W);
+      }
+      scherm.drawLine(x - 23, y - 14, x - 23, y + 6, W); scherm.drawLine(x + 23, y - 6, x + 23, y + 14, W);
+      for (int i = -20; i <= 20; i += 4) for (int j = -6; j <= 6; j += 4)
+        if (abs(i) > 9) scherm.drawPixel(x + i, y + i / 6 + j, W);   // gaatjes
+      scherm.fillRoundRect(x - 8, y - 6, 17, 13, 2, W);              // kussentje
+      scherm.drawFastHLine(x - 5, y, 11, Z); scherm.drawFastVLine(x, y - 3, 7, Z);   // kruisje erop
     }
   }
   String tekst = "";               // 2.2: korte tekst in plaats van de ogen
@@ -450,13 +458,23 @@ class Ogen {
     float sc = grootte * (uitdrukking == "praten" ? 1.0f + 0.05f * sinf(nu * 0.025f) : 1.0f) * (mondAan ? .8f : 1.0f);
     int dx = (int)lroundf(kijkX), dy = (int)lroundf(kijkY + adem) - (mondAan ? 7 : 0);
     scherm.clearDisplay();
+    float dik = klapDik(nu);
     for (int y = 0; y < 64; y++) {
       float sy = 32 + (y - 32 - dy) / (sc * f);
       int iy = (int)floorf(sy);
       if (iy < 0 || iy > 63) continue;
       for (int x = 0; x < 128; x++) {
         int ix = (int)floorf(64 + (x - 64 - dx) / sc);
+        int iyy = iy;
+        if (dik > 0 && ((x < 64) == (klapKant < 0))) {            // 2.2b: dik oog ook bij de getekende stijlen
+          float ex = klapKant < 0 ? 32.0f : 96.0f;
+          ix = (int)floorf(ex + (x - ex - dx) / (sc * (1 + dik)));
+          iyy = (int)floorf(32 + (y - 32 - dy) / (sc * f * (1 + dik)));
+          if ((ix < 64) != (klapKant < 0) || iyy < 0 || iyy > 63) continue;
+        }
         if (ix < 0 || ix > 127) continue;
+        if (pgm_read_byte(&b[(iyy >> 3) * 128 + ix]) & (1 << (iyy & 7))) scherm.drawPixel(x, y, SSD1306_WHITE);
+        continue;
         if (pgm_read_byte(&b[(iy >> 3) * 128 + ix]) & (1 << (iy & 7))) scherm.drawPixel(x, y, SSD1306_WHITE);
       }
     }
