@@ -35,6 +35,7 @@ class Grapjes:
         return True
 
     def los(self, f, *a):
+        print("  (grapje:", f.__name__.strip("_"), ")")
         threading.Thread(target=f, args=a, daemon=True).start()
 
     # ---------- commando's ----------
@@ -161,15 +162,17 @@ class Grapjes:
             return
         # kietelen: hand die snel heen en weer zwaait vlak voor de camera (veel verandering, ± 2 s lang, geen gezicht)
         if self.vorig_klein is not None:
-            veel = (np.abs(klein - self.vorig_klein) > 35).mean() > .30
-            self.beweging = (self.beweging + [veel and gezichten is None])[-10:]
-            if sum(self.beweging) >= 8 and self.mag("kietel", 120):
+            veel = (np.abs(klein - self.vorig_klein) > 30).mean() > .25    # 17-12 getest: camera geeft maar ± 3 beelden/s
+            self.beweging = (self.beweging + [veel and gezichten is None])[-8:]
+            if self.gez.dommelt and sum(self.beweging[-4:]) >= 2:          # zwaaien wekt hem (zijn kop hangt, hij ziet dan geen gezicht)
+                self.beweging.clear(); self.gez.actief(); self.robot.uitdrukking("verrast", 1500); print("  (wakker gezwaaid)")
+            elif sum(self.beweging) >= 5 and self.mag("kietel", 120):
                 self.beweging.clear()
                 self.los(self.kietel)
         self.vorig_klein = klein
         # fel licht: helderheid springt binnen 1 s fors omhoog (lamp aan, zon)
-        self.helder = (self.helder + [h])[-6:]
-        if len(self.helder) >= 4 and min(self.helder[:-1]) < 90 and h - min(self.helder[:-1]) > 70 and self.mag("licht", 300):
+        self.helder = (self.helder + [h])[-4:]           # ± 1,3 s bij 3 beelden/s; 17-12: ook in een al lichte kamer
+        if len(self.helder) >= 4 and h - min(self.helder[:-1]) > max(40, .4 * min(self.helder[:-1])) and self.mag("licht", 300):
             self.los(self.zonnebril)
         # kiekeboe: dichtbij gezicht verdwijnt en komt binnen 2-12 s terug (ook zonder spel, dan wel zeldzamer)
         groot = gezichten is not None and max(r[2] for r in gezichten) > img.shape[1] * .30

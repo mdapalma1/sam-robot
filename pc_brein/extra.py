@@ -305,13 +305,40 @@ class Gezichten:
         if beste and score >= 0.40:                      # SFace: cosinus >= 0,363 is dezelfde persoon; iets strenger
             self.wie, self.wie_tijd = beste, time.time()
 
+    @staticmethod
+    def _zoek(det, img, w, h):
+        """17-12: zoek een gezicht; lukt het niet, dan opgelicht (tegenlicht van een lamp) en daarna iets gedraaid
+        (camera van onderaf, hoofd schuin). Gevonden kaders gaan terug naar het gewone beeld."""
+        import cv2
+        import numpy as np
+        det.setInputSize((w, h))
+        _, f = det.detect(img)
+        if f is not None:
+            return f
+        licht = cv2.convertScaleAbs(img, alpha=1.6, beta=10)
+        _, f = det.detect(licht)
+        if f is not None:
+            return f
+        for hoek in (-40, -30, -20, 20, 30):
+            M = cv2.getRotationMatrix2D((w / 2, h / 2), hoek, 1)
+            _, f = det.detect(cv2.warpAffine(licht, M, (w, h)))
+            if f is not None:
+                terug = cv2.invertAffineTransform(M)
+                f = f.copy()
+                for r in f:
+                    mx, my = r[0] + r[2] / 2, r[1] + r[3] / 2
+                    ox, oy = terug @ np.array([mx, my, 1.0])
+                    r[0], r[1] = ox - r[2] / 2, oy - r[3] / 2
+                return f
+        return None
+
     def pauze(self, s=8):
         self.pauze_tot = time.time() + s
 
     def _loop(self):
         import cv2
         import numpy as np
-        det = cv2.FaceDetectorYN.create(os.path.join(HIER, "modellen", "face_detection_yunet_2023mar.onnx"), "", (320, 240), 0.75)
+        det = cv2.FaceDetectorYN.create(os.path.join(HIER, "modellen", "face_detection_yunet_2023mar.onnx"), "", (320, 240), 0.6)
         rec = None
         sf = os.path.join(HIER, "modellen", "face_recognition_sface_2021dec.onnx")
         if os.path.exists(sf):
@@ -333,8 +360,7 @@ class Gezichten:
             if img is None:
                 continue
             h, w = img.shape[:2]
-            det.setInputSize((w, h))
-            _, f = det.detect(img)
+            f = self._zoek(det, img, w, h)
             if self.op_beeld:
                 try:
                     self.op_beeld(img, f)
