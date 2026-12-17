@@ -50,6 +50,14 @@ int main() {
   // 4. klap
   begin("verward"); ogen.startKlap(); film("klap", 14300, 100);
   begin("verward"); ogen.stijl = 10; ogen.startKlap(); film("klap_sterretjes", 14300, 100);
+  {
+    FILE *f = fopen("beelden/klap_stijlen.bin", "wb");     // dik oog in elke stijl, 3 s na de klap (pleister nog niet)
+    for (int s = 0; s < AANTAL_STIJLEN; s++) {
+      begin("verward"); ogen.stijl = s; ogen.zet("rust"); ogen.zet("verward"); SIM_MS += 600;
+      ogen.startKlap(); SIM_MS += 7000; ogen.teken(true); bewaar(f);
+    }
+    fclose(f);
+  }
   // 5. versieringen
   const char *V[] = {"hart", "ader", "zweet", "duizelig", "blos", "denken", "wereld"};
   for (auto v : V) { begin("rust"); ogen.zetVersiering(v, 3000); char n[40]; snprintf(n, sizeof n, "versiering_%s", v); film(n, 2000); }

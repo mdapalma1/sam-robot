@@ -232,6 +232,41 @@ class Ogen {
     }
   }
   bool klapBezig() { return klapStart && millis() - klapStart < KLAP_EIND; }
+  // 2.2c: OPGEZWOLLEN OOG na een klap (voor elke oogstijl hetzelfde): dikke bult met een blauwe plek (stippels),
+  // zwaar hangend ooglid, het oog zelf nog maar een spleetje open, en zwellingsstreepjes ernaast.
+  void tekenDikOog(uint32_t nu, float ox, float oy) {
+    float d = klapDik(nu);
+    if (d <= .03f) return;
+    float k = fminf(1.0f, d / .22f);                       // 0..1: hoe dik
+    const uint16_t W = SSD1306_WHITE, Z = SSD1306_BLACK;
+    int ex = (int)lroundf(ox), ey = (int)lroundf(oy);
+    scherm.fillRect(klapKant < 0 ? 0 : 64, 0, 64, 64, Z);  // het gewone oog aan die kant weg
+    float rx = 16 + 8 * k, ry = 13 + 7 * k;                // de bult
+    for (int y = ey - (int)ry - 1; y <= ey + (int)ry + 1; y++)
+      for (int x = ex - (int)rx - 1; x <= ex + (int)rx + 1; x++) {
+        float e = ((x - ex) / rx) * ((x - ex) / rx) + ((y - ey) / ry) * ((y - ey) / ry);
+        if (e > 1.0f) continue;
+        if (e > .84f) scherm.drawPixel(x, y, W);                             // rand van de zwelling
+        else if (e > .40f && ((x + 2 * y) % 4 == 0)) scherm.drawPixel(x, y, W); // blauwe plek (stippels)
+      }
+    // het oog: amandel, maar boven afgedekt door het ooglid -> alleen een smal spleetje zichtbaar
+    float hw = 11 + 2 * k, hh = 7;
+    int oogY = ey + 3, lid = oogY + (int)lroundf(hh * (.15f + .45f * k));     // hoe dikker, hoe verder dicht
+    for (int y = oogY - (int)hh; y <= oogY + (int)hh; y++)
+      for (int x = ex - (int)hw; x <= ex + (int)hw; x++) {
+        float e = ((x - ex) / hw) * ((x - ex) / hw) + ((y - oogY) / hh) * ((y - oogY) / hh);
+        if (e <= 1.0f) scherm.drawPixel(x, y, y >= lid ? W : Z);
+      }
+    scherm.fillCircle(ex, oogY + (int)hh - 2, 2, Z);                            // pupilletje dat net onder het lid uitkijkt
+    for (int x = ex - (int)hw - 2; x <= ex + (int)hw + 2; x++) {                // dik, hangend ooglid (3 px, gebogen)
+      float t = (x - ex) / (hw + 2);
+      int y = lid - 2 - (int)lroundf((1 - t * t) * 3);
+      scherm.drawPixel(x, y, W); scherm.drawPixel(x, y - 1, W); scherm.drawPixel(x, y - 2, W);
+      scherm.drawPixel(x, y + 1, Z);
+    }
+    int sx = ex + klapKant * ((int)rx + 3), sy = ey - (int)ry + 2;            // zwellingsstreepjes buitenom
+    for (int i = 0; i < 3; i++) scherm.drawLine(sx + klapKant * i * 2, sy + i * 5, sx + klapKant * (i * 2 + 4), sy + i * 5 - 2, W);
+  }
   float klapDik(uint32_t nu) {                    // hoeveel groter het dikke oog is (zwelt op, zakt langzaam terug)
     if (!klapBezig()) return 0;
     uint32_t t = nu - klapStart;
@@ -295,13 +330,13 @@ class Ogen {
     }
     float dik = klapDik(nu);                     // 2.2: dik oog na een klap (het andere knijpt half dicht)
     float bl = blink, br = blink;
-    if (dik > 0) {
-      if (klapKant < 0) { nl += dik; bl = fmaxf(blink, .3f); br = fmaxf(blink, .45f); }
-      else { nr += dik; br = fmaxf(blink, .3f); bl = fmaxf(blink, .45f); }
+    if (dik > 0) {                               // het gezonde oog knijpt half dicht van de pijn
+      if (klapKant < 0) br = fmaxf(blink, .45f); else bl = fmaxf(blink, .45f);
     }
     tekenOog(g.a, cx - 26 * sc, cy, sc * nl, bl);
     tekenOog(g.b, cx + 26 * sc, cy, sc * nr, br);
     if (glans && blink < .5f) tekenGlans();
+    tekenDikOog(nu, cx + klapKant * 26 * sc, cy);
     if (mondAan) tekenMond(nu);
     tekenVersiering(nu);
     if (zzz) {
@@ -465,20 +500,12 @@ class Ogen {
       if (iy < 0 || iy > 63) continue;
       for (int x = 0; x < 128; x++) {
         int ix = (int)floorf(64 + (x - 64 - dx) / sc);
-        int iyy = iy;
-        if (dik > 0 && ((x < 64) == (klapKant < 0))) {            // 2.2b: dik oog ook bij de getekende stijlen
-          float ex = klapKant < 0 ? 32.0f : 96.0f;
-          ix = (int)floorf(ex + (x - ex - dx) / (sc * (1 + dik)));
-          iyy = (int)floorf(32 + (y - 32 - dy) / (sc * f * (1 + dik)));
-          if ((ix < 64) != (klapKant < 0) || iyy < 0 || iyy > 63) continue;
-        }
         if (ix < 0 || ix > 127) continue;
-        if (pgm_read_byte(&b[(iyy >> 3) * 128 + ix]) & (1 << (iyy & 7))) scherm.drawPixel(x, y, SSD1306_WHITE);
-        continue;
         if (pgm_read_byte(&b[(iy >> 3) * 128 + ix]) & (1 << (iy & 7))) scherm.drawPixel(x, y, SSD1306_WHITE);
       }
     }
     if (glans && blink < .5f) tekenGlans();
+    if (dik > 0) tekenDikOog(nu, (klapKant < 0 ? 37 : 91) + dx, 32 + dy);   // 2.2c: opgezwollen oog, ook bij de getekende stijlen
     if (mondAan) tekenMond(nu);
     tekenVersiering(nu);
     if (zzz) {

@@ -35,6 +35,7 @@ NAMEN = {
     "uitdrukkingen": ["rust", "luisteren", "denken", "praten", "blij", "slapen", "offline", "enthousiast", "nieuwsgierig", "verrast",
                       "geconcentreerd", "sceptisch", "verward", "boos", "verdrietig", "bezorgd", "verlegen", "liefdevol", "knipoog",
                       "slaperig", "teleurgesteld"],
+    "klap_stijlen": ["SAM", "Rond", "Capsule", "Pixel", "Ringen", "Bogen", "Kat", "Vizier", "Anime", "Kawaii", "Sterretjes", "Wimpers", "Kaomoji"],
     "stijlen": ["SAM", "Rond", "Capsule", "Pixel", "Ringen", "Bogen", "Kat", "Vizier", "Anime", "Kawaii", "Sterretjes", "Wimpers", "Kaomoji"],
 }
 for pad in sorted(glob.glob(os.path.join(MAP, "*.bin"))):
