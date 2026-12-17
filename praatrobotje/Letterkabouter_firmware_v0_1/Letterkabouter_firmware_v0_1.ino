@@ -1,4 +1,4 @@
-// Letterkabouter firmware v0.1 (16-12-2026) - ALLEEN VOOR GEBRUIK ONDER TOEZICHT VAN EEN VOLWASSENE.
+// Letterkabouter firmware v0.1 (16-12-2026; 17-12: wachtwoord op /update, rand ademt en golft op de stem) - ALLEEN VOOR GEBRUIK ONDER TOEZICHT VAN EEN VOLWASSENE.
 // Nog niet getest op het bordje.
 // Bord: Waveshare ESP32-S3-LCD-1.85 (zonder touch), in de buik van de letterkabouter.
 // Arduino-core esp32 4.0.0, "ESP32S3 Dev Module", PSRAM = OPI, Flash = 16MB,
@@ -49,6 +49,11 @@ String brein = "", ipTekst = "", laatstVerstaan = "", laatstZeg = "";
 volatile bool luisterGevraagd = false;
 volatile uint32_t speeltTot = 0;
 uint32_t terugNaarRust = 0;
+// 17-12: de rand van de buik ademt in rust en golft mee met de stem (idee Reachy Mini / StackChan, via het SAM-rapport)
+SemaphoreHandle_t schermSlot = nullptr;           // buik() en de randtaak tekenen nooit tegelijk
+volatile float stemNiveau = -1;                   // 0..1 tijdens het praten, -1 = stil
+volatile bool rustBeeld = false;
+volatile uint16_t huidigeRand = 0;
 
 // ---------------------------------------------------------------- kleuren en tekenen op de buik
 static constexpr uint16_t k565(uint8_t r, uint8_t g, uint8_t b) { return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3); }
@@ -125,10 +130,37 @@ void plaatje(const String &b) {
 }
 void buik(const String &beeld, const String &zin, uint16_t rand) {
   if (!schermOk) return;
+  if (schermSlot) xSemaphoreTake(schermSlot, portMAX_DELAY);
   achtergrond(rand);
   plaatje(beeld);
   zinOnder(zin);
   rond.toon();
+  huidigeRand = rand;
+  rustBeeld = beeld == "rust";
+  if (schermSlot) xSemaphoreGive(schermSlot);
+}
+// binnenrand (straal 150..165) dikker en dunner: langzaam ademen in rust, meegolven op het stemvolume
+void randTaak(void *) {
+  int vorige = -1;
+  for (;;) {
+    vTaskDelay(pdMS_TO_TICKS(70));
+    if (!schermOk || slapen) { vorige = -1; continue; }
+    float lvl;
+    if (stemNiveau >= 0) lvl = stemNiveau;
+    else if (rustBeeld) lvl = 0.35f + 0.35f * sinf(millis() * (2 * PI / 4200.0f));
+    else { vorige = -1; continue; }
+    int dik = (int)lroundf(constrain(lvl, 0.0f, 1.0f) * 15);
+    if (dik == vorige) continue;
+    if (xSemaphoreTake(schermSlot, 0) != pdTRUE) continue;   // buik() is bezig: deze keer overslaan
+    Doek &d = *rond.doek;
+    for (int rr = 150; rr <= 165; rr++) {
+      d.drawCircle(180, 180, rr, rr > 165 - dik ? (uint16_t)huidigeRand : ACHTER);
+      d.drawCircle(180, 181, rr, rr > 165 - dik ? (uint16_t)huidigeRand : ACHTER);   // geen gaatjes tussen de cirkels
+    }
+    rond.toon();
+    vorige = dik;
+    xSemaphoreGive(schermSlot);
+  }
 }
 void buikRust() {
   if (slapen) { buik("slapen", "Zzz...", INKT); return; }
@@ -261,10 +293,15 @@ bool speelWav(const String &pad) {
     size_t k = min((uint32_t)sizeof(blok), dataLen) & ~1u;
     if (!leesVol((uint8_t *)blok, k)) break;
     speeltTot = millis() + 400;
+    double som = 0;                                 // stemvolume voor de golvende rand
+    for (size_t i = 0; i < k / 2; i++) som += (double)blok[i] * blok[i];
+    float niveau = constrain((sqrtf(som / (k / 2)) - 300.0f) / 5000.0f, 0.0f, 1.0f);
+    stemNiveau = niveau > stemNiveau ? niveau : stemNiveau * 0.85f + niveau * 0.15f;
     stereoSchrijf(blok, k / 2);
     dataLen -= k;
   }
   h.end();
+  stemNiveau = -1;
   speeltTot = millis() + 400;
   return true;
 }
@@ -430,7 +467,9 @@ void setup() {
   brein = prefs.getString("brein", "");
   beweging.drempel = prefs.getFloat("tik", 0.55f);
 
+  schermSlot = xSemaphoreCreateMutex();
   schermOk = rond.begin();                         // start ook Wire (I2C) voor de bewegingssensor
+  if (schermOk) xTaskCreatePinnedToCore(randTaak, "rand", 4096, nullptr, 1, nullptr, 0);
   if (schermOk) rond.helderheid(helder);
   beweging.begin();
 

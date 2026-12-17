@@ -19,4 +19,6 @@ Firmware v0.2 hoort bij het **praatrobot-brein** (`..\praatrobot-brein`). Versie
 - Microfoonstroom, `/api/speel`, mond en kijken: **gecompileerd** op 17-12 (1,58 MB, 50 %). Het .bin-bestand staat in `bouw_praatrobotje_v0_2`.
 - Ademen, plaatjes over de ogen en het wachtwoord: **NIET gecompileerd**. Slim app-beheer van Windows blokkeert sinds 17-12 `arduino-cli`, net als eerder bij SAM. Die beveiliging zetten we niet uit.
   - **Het .bin-bestand in `bouw_praatrobotje_v0_2` is dus van vóór deze drie wijzigingen.**
-  - Compileren kan via GitHub (zoals SAM), of met de Arduino IDE als die wel mag draaien.
+  - **Sinds 17-12 bouwt GitHub de firmware** (besluit Marco). Het gebeurt in de bestaande repo `mdapalma1/sam-robot` (**openbaar**), in een eigen map `praatrobotje/`, met een eigen workflow die bij elke push bouwt. De SAM-build blijft zoals hij was.
+  - De bestanden staan onder Releases, bij **praatrobotje-firmware-nieuwste**: `*.ino.bin` voor `/update`, en `*_eerste_keer_via_usb.bin` voor de eerste keer via een webflasher.
+  - Werkwijze: aanpassen in deze werkmap, dan de bronbestanden kopiëren naar `Downloads\SAM\SAM_actueel\software\praatrobotje\` en pushen.
