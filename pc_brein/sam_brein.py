@@ -239,6 +239,14 @@ def naar_pcm16k(wav_pad):
     if ch == 2:
         data = audioop.tomono(data, 2, .5, .5)
     data, _ = audioop.ratecv(data, 2, 1, rate, RATE, None)
+    try:                                           # 17-12: luider voor SAM's kleine speaker (Windows-stem piekt maar op ± 50 %)
+        import numpy as np
+        a = np.frombuffer(data, np.int16).astype(np.float32) / 32768.0
+        rms = float(np.sqrt((a ** 2).mean())) + 1e-6
+        a = np.tanh(a * min(8.0, 0.22 / rms)) * 0.97   # zacht afgeronde pieken: harder zonder kraken door oversturen
+        data = (a * 32767).astype(np.int16).tobytes()
+    except ImportError:
+        pass
     return data
 
 
@@ -760,7 +768,7 @@ def is_knal(pcm):
 
 
 def main():
-    print("SAM-brein, versie 17-12 05:40 (knal direct, snelle stem, grapjes, klap/boem, karakters, geheugen, camera bij tegenlicht)")
+    print("SAM-brein, versie 17-12 15:50 (luider op SAM, knal direct, snelle stem, grapjes, klap/boem, karakters, geheugen, camera bij tegenlicht)")
     import socket
     global _SLOT                                   # 17-12: maar één brein tegelijk (twee pakken elkaar de microfoon af)
     _SLOT = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
