@@ -22,7 +22,17 @@ jobs:
           arduino-cli lib install "Adafruit PWM Servo Driver Library@3.0.3" || arduino-cli lib install "Adafruit PWM Servo Driver Library"
           arduino-cli lib install "Adafruit BusIO@1.17.4"
       - name: Compileren
-        run: arduino-cli compile --fqbn esp32:esp32:XIAO_ESP32S3:PSRAM=opi --build-path build SAM_firmware_v2
+        run: |
+          set -o pipefail
+          arduino-cli compile --fqbn esp32:esp32:XIAO_ESP32S3:PSRAM=opi --build-path build SAM_firmware_v2 2>&1 | tee bouwverslag-firmware.txt
+      - name: Bouwverslag publiceren (ook bij een fout)
+        if: always()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: firmware-nieuwste
+          name: Firmware (nieuwste bouw)
+          prerelease: true
+          files: bouwverslag-firmware.txt
       - uses: actions/upload-artifact@v4
         with:
           name: SAM_firmware_v2-bin
