@@ -742,8 +742,25 @@ def stroom_van_pc():
 
 
 # ---------- hoofdlus ----------
+KNAL_WOORDEN = {"boem", "boom", "bam", "pats", "kaboem", "knal", "pang", "paf", "bom", "beng"}
+
+
+def is_knal(pcm):
+    """17-12: zat er in dit stuk geluid een harde knal (klap, deur, tafel)? Dan geen AI raadplegen."""
+    try:
+        import numpy as np
+        a = np.frombuffer(pcm[: len(pcm) // 2 * 2], dtype=np.int16).astype(np.float32)
+        n = len(a) // 320
+        if n < 5:
+            return False
+        rms = np.sqrt((a[: n * 320].reshape(n, 320) ** 2).mean(axis=1))
+        return float(rms.max()) > 2500 and float(rms.max()) > 12 * float(np.median(rms) + 1)
+    except Exception:
+        return False
+
+
 def main():
-    print("SAM-brein, versie 17-12 05:20 (snelle stem, grapjes, klap/boem, karakters, geheugen, camera bij tegenlicht)")
+    print("SAM-brein, versie 17-12 05:40 (knal direct, snelle stem, grapjes, klap/boem, karakters, geheugen, camera bij tegenlicht)")
     import socket
     global _SLOT                                   # 17-12: maar één brein tegelijk (twee pakken elkaar de microfoon af)
     _SLOT = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -873,6 +890,14 @@ def main():
             continue                      # alleen de naam: blijf luisteren
         wakker_tot = 0
         robot.status()
+
+        if tekst and set(tekst.split()) & KNAL_WOORDEN:      # 17-12: "Sam, boem!" -> meteen, zonder nadenken of AI
+            threading.Thread(target=robot.api, args=("klap",), daemon=True).start()
+            print("  (knal: meteen)")
+            continue
+        if is_knal(stuk) and len(tekst.split()) <= 2 and not (tekst and zoek_commando(tekst)):
+            print("  (harde knal gehoord: SAM reageert zelf, geen AI)")  # de klap zelf doet SAM op de robot, direct
+            continue
 
         if vervolg and not (t_ok := (tekst and zoek_commando(tekst) and past_goed(tekst))):
             wakker_tot = 0
