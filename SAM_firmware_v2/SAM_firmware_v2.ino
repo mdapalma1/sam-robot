@@ -225,8 +225,8 @@ void micTaak(void *) {
     if (rms < micVloer * 1.8f) micVloer = micVloer * 0.995f + rms * 0.005f;   // achtergrond langzaam volgen
     else micVloer = micVloer * 0.9995f + rms * 0.0005f;
     if (micVloer < 30) micVloer = 30;
-    if (rms > micVloer * 10 && rms > 1500) micKnal = true;                     // klap, deur, kuch
-    if (rms > micVloer * 30 && rms > 6000) micDreun = true;                    // 2.2: echt harde knal (drempel nog afstellen)
+    if (rms > micVloer * 15 && rms > 600) micKnal = true;                      // klap, deur (gemeten 17-12: praten <= 405, klappen 750-1150)
+    if (rms > micVloer * 45 && rms > 1800) micDreun = true;                    // 2.2: echt harde knal (gemeten: hardste klap 2001)
     if (rms > micVloer * 2.5f) { if (!luidSinds) luidSinds = nu; if (nu - luidSinds > 350) micPraat = true; }
     else luidSinds = 0;
   }
