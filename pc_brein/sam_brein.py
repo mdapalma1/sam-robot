@@ -743,7 +743,16 @@ def stroom_van_pc():
 
 # ---------- hoofdlus ----------
 def main():
-    print("SAM-brein, versie 17-12 10:00 (snelle stem, grapjes, klap/boem, karakters, geheugen)")
+    print("SAM-brein, versie 17-12 05:20 (snelle stem, grapjes, klap/boem, karakters, geheugen, camera bij tegenlicht)")
+    import socket
+    global _SLOT                                   # 17-12: maar één brein tegelijk (twee pakken elkaar de microfoon af)
+    _SLOT = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        _SLOT.bind(("127.0.0.1", 47123))
+    except OSError:
+        print("Er draait al een SAM-brein. Sluit dat venster eerst; dit venster stopt nu.")
+        time.sleep(6)
+        return
     ap = argparse.ArgumentParser()
     ap.add_argument("--pc-mic", action="store_true", help="luister via de laptop-microfoon in plaats van SAM")
     a = ap.parse_args()
