@@ -1,0 +1,48 @@
+name: praatrobotje-firmware bouwen
+# Praatrobotje en letterkabouter: Waveshare ESP32-S3-LCD-1.85 (zonder touch). Los van de SAM-firmware.
+on:
+  push:
+    paths: ["praatrobotje/**", ".github/workflows/praatrobotje-firmware.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  bouw:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - name: ESP32-kern en bibliotheken
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@4.0.0 || arduino-cli core install esp32:esp32
+          arduino-cli lib install "Adafruit GFX Library@2.0.1" || arduino-cli lib install "Adafruit GFX Library"
+          arduino-cli lib install "Adafruit BusIO@1.17.4"
+      - name: Compileren
+        run: |
+          FQBN="esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,CDCOnBoot=cdc"
+          mkdir -p uit
+          arduino-cli compile --warnings default --fqbn "$FQBN" --build-path build_pr praatrobotje/Praatrobotje_firmware_v0_2
+          cp build_pr/Praatrobotje_firmware_v0_2.ino.bin uit/
+          cp build_pr/Praatrobotje_firmware_v0_2.ino.merged.bin uit/Praatrobotje_firmware_v0_2_eerste_keer_via_usb.bin
+          arduino-cli compile --warnings default --fqbn "$FQBN" --build-path build_kb praatrobotje/Letterkabouter_firmware_v0_1
+          cp build_kb/Letterkabouter_firmware_v0_1.ino.bin uit/
+          cp build_kb/Letterkabouter_firmware_v0_1.ino.merged.bin uit/Letterkabouter_firmware_v0_1_eerste_keer_via_usb.bin
+          ls -l uit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: praatrobotje-firmware
+          path: uit/*
+      - name: Nieuwste firmware als downloadbaar bestand (release "praatrobotje-firmware-nieuwste")
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: praatrobotje-firmware-nieuwste
+          name: Praatrobotje en letterkabouter (nieuwste bouw)
+          body: |
+            Automatisch gebouwd uit de map praatrobotje/.
+            - *.ino.bin: draadloos uploaden via http://praatrobotje.local/update of http://kabouter.local/update (eerst een wachtwoord kiezen op /beveiliging).
+            - *_eerste_keer_via_usb.bin: de eerste keer via USB, met een webflasher (adres 0x0).
+          prerelease: true
+          files: uit/*

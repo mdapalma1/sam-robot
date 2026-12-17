@@ -16,6 +16,10 @@
 !simulator/*.cpp
 !simulator/*.py
 !simulator/shim/*.h
+# praatrobotje en letterkabouter (eigen map, 17-12): alleen broncode en leesmij
+!praatrobotje/*.md
+!praatrobotje/*/*.ino
+!praatrobotje/*/*.h
 # geheimen en persoonlijke dingen: nooit
 pc_brein/gemini_sleutel.txt
 pc_brein/instellingen.json

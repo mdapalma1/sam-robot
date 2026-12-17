@@ -1,0 +1,22 @@
+# Praatrobotje firmware v0.2 (17-12-2026)
+
+Firmware v0.2 hoort bij het **praatrobot-brein** (`..\praatrobot-brein`). Versie 0.1 staat er ongewijzigd naast.
+**Op het bordje is nog niets getest.**
+
+## Nieuw ten opzichte van 0.1
+- **Microfoonstroom**: TCP-poort 81 geeft ruwe PCM (16 kHz, 16 bit, mono) aan één luisteraar, het brein. Dit werkt zoals bij SAM v2.
+- **`/api/speel`** (POST, ruwe PCM, max 12 s): het robotje spreekt het antwoord van het brein zelf uit.
+- **De mond volgt het stemvolume**: de mond gaat open en dicht op de luidheid van de stem, in plaats van op een vast ritme (idee: Reachy Mini).
+- **`/api/kijk`** kent nu ook `pan=` en `kantel=` in graden, zoals SAM. Daardoor werkt het brein zonder aanpassing.
+- **Ademen**: de ogen gaan heel licht op en neer. Aan of uit met de knop "ademen" op de bedieningspagina.
+- **Plaatjes over de ogen** (van SAM 2.1 en 2.2, idee StackChan):
+  - vanzelf: hart bij liefdevol, boze ader bij boos, zweetdruppel bij bezorgd, sterretjes bij verward, blosjes bij verlegen, denkwolkje bij denken;
+  - een draaiende wereldbol bij opzoeken op internet;
+  - zelf aanroepen kan ook: `/api/uitdrukking?n=blij&v=hart&vms=3000`.
+- **Wachtwoord op `/update`**: `/update` staat dicht tot je zelf een wachtwoord kiest op `http://praatrobotje.local/beveiliging` (knop op de bedieningspagina). Daarna geldt gebruiker `beheer` met dat wachtwoord. Via USB kan altijd.
+
+## Compileren
+- Microfoonstroom, `/api/speel`, mond en kijken: **gecompileerd** op 17-12 (1,58 MB, 50 %). Het .bin-bestand staat in `bouw_praatrobotje_v0_2`.
+- Ademen, plaatjes over de ogen en het wachtwoord: **NIET gecompileerd**. Slim app-beheer van Windows blokkeert sinds 17-12 `arduino-cli`, net als eerder bij SAM. Die beveiliging zetten we niet uit.
+  - **Het .bin-bestand in `bouw_praatrobotje_v0_2` is dus van vóór deze drie wijzigingen.**
+  - Compileren kan via GitHub (zoals SAM), of met de Arduino IDE als die wel mag draaien.
