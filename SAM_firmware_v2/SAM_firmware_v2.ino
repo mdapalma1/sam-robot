@@ -170,7 +170,7 @@ bool speelNaam(const String &n) {
 }
 
 // ---------------------------------------------------------------- microfoon (eigen taak)
-volatile float micNiveau = 0, micVloer = 200;   // RMS van het laatste blokje en het achtergrondniveau
+volatile float micNiveau = 0, micVloer = 200, micPiek = 0;   // RMS van het laatste blokje en het achtergrondniveau
 volatile bool micKnal = false, micPraat = false, micDreun = false;
 uint32_t klapTerug = 0, klapLaatst = 0; int klappen = 0;
 // microfoonstroom naar het pc-brein (poort 81)
@@ -211,6 +211,7 @@ void micTaak(void *) {
     for (size_t i = 0; i < n; i++) { double v = buf[i] - gem; som += v * v; }
     float rms = sqrtf(som / n);
     micNiveau = rms;
+    if (rms > micPiek) micPiek = rms;            // 2.2: hoogste niveau sinds de laatste status (om drempels af te stellen)
     if (micLuisteraar && micStroom) xStreamBufferSend(micStroom, buf, n * 2, 0);   // vol = blokje overslaan
     if (opBezig && opBuf) {
       size_t k = min(n, opMax - opLen);
@@ -509,7 +510,8 @@ String statusJson() {
   s += "],";
   s += "\"trimPan\":" + String((int)trimPan) + ",\"trimKantel\":" + String((int)trimKantel) + ",";
   s += "\"oled\":" + jb(oledOk) + ",\"pca\":" + jb(pcaOk) + ",\"i2s\":" + jb(i2sOk) + ",\"cam\":" + jb(camOk) + ",\"mic\":" + jb(micOk) + ",";
-  s += "\"micNiveau\":" + String((int)micNiveau) + ",\"micVloer\":" + String((int)micVloer) + ",\"camBlokken\":" + String(camBlokken) + ",";
+  s += "\"micNiveau\":" + String((int)micNiveau) + ",\"micPiek\":" + String((int)micPiek) + ",\"micVloer\":" + String((int)micVloer) + ",\"camBlokken\":" + String(camBlokken) + ",";
+  micPiek = 0;
   s += "\"wifi\":\"" + WiFi.SSID() + "\",\"ip\":\"" + ipTekst + "\",\"rssi\":" + String(WiFi.RSSI()) + ",";
   s += "\"uitdrukkingen\":[";
   for (int i = 0; i < AANTAL_UITDRUKKINGEN; i++) { if (i) s += ","; s += "\""; s += UITDRUKKINGEN[i]; s += "\""; }
