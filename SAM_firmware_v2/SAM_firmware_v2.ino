@@ -36,7 +36,7 @@
 #include "ogen.h"
 #include "pagina.h"
 
-#define SAM_VERSIE "2.2"
+#define SAM_VERSIE "2.3"
 
 // ---- pinnen ----
 const int PIN_PCA_SDA = D4, PIN_PCA_SCL = D5;
@@ -132,20 +132,37 @@ static void stilte(int ms) {
   long totaal = (long)GELUID_RATE * ms / 1000;
   while (totaal > 0) { int n = min(160L, totaal); i2s.write((uint8_t *)buf, n * 2); totaal -= n; }
 }
-// spraak van het pc-brein (ruwe PCM in PSRAM)
-int16_t *spraakBuf = nullptr;
-volatile size_t spraakLen = 0;
+// spraak van het pc-brein (ruwe PCM 16 kHz in PSRAM)
+// 2.3: ringbuffer van 12 s. /api/speel begint opnieuw, /api/speel?erbij=1 vult aan terwijl hij al praat
+// (Gemini Live stuurt het antwoord in stukjes: zo begint SAM meteen te praten in plaats van na de hele zin).
+const size_t SPRAAK_BYTES = 16000 * 12 * 2;
+uint8_t *spraakBuf = nullptr;
+volatile size_t spraakSchrijf = 0, spraakLees = 0;
+volatile bool spraakBezig = false;                     // afspelen loopt al (of staat in de rij): niet nog eens in de rij zetten      // oplopende tellers in bytes; plek in de ring = teller % SPRAAK_BYTES
 static void speelSpraak() {
-  if (!spraakBuf || !spraakLen || !i2sOk) return;
-  speeltTot = millis() + spraakLen / 16 + 400;
+  if (!spraakBuf || !i2sOk) return;
   float g = volume / 100.0f * (VOLUME_MAX_AMP / 32767.0f);
   static int16_t blok[256];
-  for (size_t i = 0; i < spraakLen; i += 256) {
-    size_t n = min((size_t)256, spraakLen - i);
-    for (size_t k = 0; k < n; k++) blok[k] = (int16_t)(spraakBuf[i + k] * g);
-    i2s.write((uint8_t *)blok, n * 2);
+  uint32_t leegSinds = 0;
+  for (;;) {
+    size_t klaar = (spraakSchrijf & ~(size_t)1) - spraakLees;
+    if (klaar == 0) {                                  // even niets: kort wachten op het volgende stukje, dan stoppen
+      if (!leegSinds) leegSinds = millis();
+      if (millis() - leegSinds > 350) break;
+      stilte(10);
+      continue;
+    }
+    leegSinds = 0;
+    size_t n = min((size_t)512, klaar);
+    for (size_t k = 0; k < n / 2; k++) {
+      size_t p = (spraakLees + k * 2) % SPRAAK_BYTES;
+      int16_t v = (int16_t)(spraakBuf[p] | (spraakBuf[(p + 1) % SPRAAK_BYTES] << 8));
+      blok[k] = (int16_t)(v * g);
+    }
+    spraakLees += n;
+    speeltTot = millis() + klaar / 32 + 400;
+    i2s.write((uint8_t *)blok, n);
   }
-  spraakLen = 0;
 }
 void geluidTaak(void *) {
   Geluid g;
@@ -159,7 +176,10 @@ void geluidTaak(void *) {
       case G_HALLO:      speelSweep(700, 1100, 110); stilte(40); speelSweep(1100, 900, 90); stilte(30); speelSweep(1000, 1600, 140); break;
       case G_VERRAST:    speelSweep(600, 2000, 160, 0.5f); break;
       case G_TOON:       speelSweep(440, 440, 700); break;
-      case G_SPRAAK:     speelSpraak(); break;
+      case G_SPRAAK:
+        do { speelSpraak(); spraakBezig = false; }
+        while ((spraakSchrijf & ~(size_t)1) != spraakLees && (spraakBezig = true));   // net nog een stukje binnengekomen
+        break;
     }
     stilte(20);
   }
@@ -582,15 +602,22 @@ void webRoutes() {
   server.on("/opname.wav", HTTP_GET, stuurOpname);
   server.on("/api/speel", HTTP_POST, []() {
     if (!i2sOk) { server.send(503, "text/plain", "geen versterker"); return; }
-    xQueueSend(geluidRij, (const void *)&(const Geluid &)G_SPRAAK, 0);
+    if (!spraakBezig) { spraakBezig = true; xQueueSend(geluidRij, (const void *)&(const Geluid &)G_SPRAAK, 0); }
     server.send(200, "text/plain", String(spraakOntvangen));
   }, []() {
     HTTPRaw &r = server.raw();
-    if (r.status == RAW_START) { spraakOntvangen = 0; if (!spraakBuf) spraakBuf = (int16_t *)ps_malloc(16000 * 12 * 2); }
-    else if (r.status == RAW_WRITE && spraakBuf) {
-      size_t past = min(r.currentSize, (size_t)(16000 * 12 * 2) - spraakOntvangen);
-      memcpy((uint8_t *)spraakBuf + spraakOntvangen, r.buf, past); spraakOntvangen += past;
-    } else if (r.status == RAW_END) { spraakLen = spraakOntvangen / 2; }
+    if (r.status == RAW_START) {
+      spraakOntvangen = 0;
+      if (!spraakBuf) spraakBuf = (uint8_t *)ps_malloc(SPRAAK_BYTES);
+      if (!server.hasArg("erbij")) spraakLees = spraakSchrijf & ~(size_t)1;   // nieuw verhaal: oude rest overslaan
+    } else if (r.status == RAW_WRITE && spraakBuf) {
+      for (size_t i = 0; i < r.currentSize; i++) {
+        if (spraakSchrijf - spraakLees >= SPRAAK_BYTES - 2) break;     // ring vol: rest weggooien
+        spraakBuf[spraakSchrijf % SPRAAK_BYTES] = r.buf[i];
+        spraakSchrijf++;
+        spraakOntvangen++;
+      }
+    }
   });
   server.on("/api/uitdrukking", HTTP_GET, []() {
     bediend(); String n = server.arg("n");
