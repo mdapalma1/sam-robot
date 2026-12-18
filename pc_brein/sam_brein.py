@@ -106,7 +106,21 @@ COMMANDO.update({
     "speel nummer vier": ("yt_nr:4", None), "speel nummer vijf": ("yt_nr:5", None),
     "speel de eerste": ("yt_nr:1", None), "speel de tweede": ("yt_nr:2", None), "speel de derde": ("yt_nr:3", None),
     "hoeveel mensen zie je": ("zien", None),
+    # 18-12: groeten en complimenten zonder AI (Vosk hoorde ze niet: ze stonden niet in de woordenlijst)
+    "hallo": ("uitdr:blij", ["Hallo!", "Hoi! Fijn dat je er bent.", "Hé, hallo!"]), "hoi": ("uitdr:blij", ["Hoi!", "Hallo!"]),
+    "hallo sam": ("uitdr:blij", ["Hallo!", "Hoi! Fijn dat je er bent."]), "dag sam": ("uitdr:blij", ["Dag!", "Hoi!"]),
+    "goedemorgen": ("uitdr:blij", ["Goedemorgen! Goed geslapen?", "Goedemorgen!"]), "goedemiddag": ("uitdr:blij", "Goedemiddag!"),
+    "goedenavond": ("uitdr:blij", "Goedenavond!"), "welterusten": ("uitdr:slaperig", "Welterusten. Slaap lekker."),
+    "doei": ("uitdr:verdrietig", ["Doei! Kom je straks terug?", "Dag! Tot zo."]), "tot straks": ("uitdr:blij", "Tot straks!"),
+    "je bent lief": ("uitdr:verlegen", ["Oh, dank je. Jij ook!", "Hihi. Daar word ik verlegen van."]),
+    "jij bent lief": ("uitdr:verlegen", ["Oh, dank je. Jij ook!", "Hihi. Daar word ik verlegen van."]),
+    "lief": ("uitdr:verlegen", "Hihi, dank je."), "braaf": ("uitdr:blij", "Dank je!"), "goed zo": ("uitdr:blij", "Dank je!"),
+    "je bent mooi": ("uitdr:verlegen", "Echt? Ik heb mijn ogen extra gepoetst."), "je bent slim": ("uitdr:enthousiast", "Dank je! Ik leer elke dag."),
+    "ik hou van jou": ("uitdr:liefdevol", ["Ik ook van jou!", "Ah. Mijn hart gaat sneller tikken. Of is dat mijn klok?"]),
+    "je bent stom": ("uitdr:verdrietig", "Ah. Dat vind ik niet leuk."), "dank je": ("uitdr:verlegen", "Graag gedaan."),
+    "even stil": ("uitdr:verlegen", None), "wees stil": ("uitdr:verlegen", None), "hou je mond": ("uitdr:verlegen", None),
 })
+WEKWOORDEN_ZONDER_SAM = {"hallo", "hoi", "hallo sam", "dag sam", "goedemorgen", "goedemiddag", "goedenavond", "welterusten", "doei"}
 JA, NEE = ("ja", "ja graag", "ja dat bedoel ik", "precies"), ("nee", "nee dank je", "laat maar")
 GRAMMATICA = sorted(set(WEKWOORDEN + list(COMMANDO) + extra.EXTRA_GRAMMATICA + list(JA) + list(NEE) + ["[unk]"]))
 X = {}   # klok, gezichten, inst (gezet in main)
@@ -153,8 +167,8 @@ class Robot:
     def kijk(self, pan, kantel):
         self.api("kijk", pan=pan, kantel=kantel)
 
-    def speel_pcm(self, pcm16k):
-        req = urllib.request.Request(f"http://{self.adres}/api/speel", data=pcm16k, method="POST",
+    def speel_pcm(self, pcm16k, erbij=False):
+        req = urllib.request.Request(f"http://{self.adres}/api/speel" + ("?erbij=1" if erbij else ""), data=pcm16k, method="POST",
                                      headers={"Content-Type": "application/octet-stream"})
         urllib.request.urlopen(req, timeout=10).read()
 
@@ -511,6 +525,38 @@ def voer_uit(robot, zin, stem):
             zeg(robot, antwoord, stem)
 
 
+LIVE_ACTIES = {
+    "kijk": {"links": "kijk:-35:0", "rechts": "kijk:35:0", "omhoog": "kijk:0:15", "omlaag": "kijk:0:-25", "naar_jou": "kijk:0:0"},
+    "beweging": {"knik": "knik:", "schud": "schud:", "dans_robot": "dans:robot", "dans_blij": "dans:blij", "dans_disco": "dans:disco",
+                 "rondkijken": "dans:rondkijken", "paniek": "dans:paniek"},
+    "grapje": {"niezen": "grap:niezen", "zonnebril": "grap:zonnebril", "hypnose": "grap:hypnose", "zucht": "grap:zucht", "kortsluiting": "grap:kortsluiting"},
+    "media": {"harder": "media:harder:5", "zachter": "media:zachter:5", "pauze": "media:pauze:1", "volgende": "media:volgende:1", "vorige": "media:vorige:1"},
+}
+
+
+def live_actie(robot, naam, args):
+    """18-12: gereedschap dat Gemini Live mag gebruiken (zie gesprek.py)."""
+    if naam == "gezicht":
+        robot.uitdrukking(args.get("uitdrukking", "blij"), 3000)
+        return "ok"
+    if naam == "ga_slapen":
+        robot.api("instelling", slapen=1)
+        return "ok, je slaapt nu"
+    if naam == "youtube":
+        import youtube
+        titel = youtube.speel(args.get("zoekterm", ""))
+        return f"speelt nu: {titel}" if titel else "niets gevonden"
+    keuze = LIVE_ACTIES.get(naam, {}).get(next(iter(args.values()), ""), None) if args else None
+    if not keuze:
+        return "onbekend"
+    COMMANDO["__live__"] = (keuze, None)
+    try:
+        voer_uit(robot, "__live__", X["inst"]["stem"])
+    finally:
+        COMMANDO.pop("__live__", None)
+    return "ok"
+
+
 def toestand(robot):
     """Korte stand van zaken voor de AI (zoals Xiaozhi get_device_status)."""
     delen = []
@@ -775,7 +821,7 @@ def is_knal(pcm):
 
 
 def main():
-    print("SAM-brein, versie 17-12 15:50 (luider op SAM, knal direct, snelle stem, grapjes, klap/boem, karakters, geheugen, camera bij tegenlicht)")
+    print("SAM-brein, versie 18-12 (gesprekken via Gemini Live, uit zichzelf praten, luider op SAM, knal direct, snelle stem, grapjes, klap/boem, karakters, geheugen, camera bij tegenlicht)")
     import socket
     global _SLOT                                   # 17-12: maar één brein tegelijk (twee pakken elkaar de microfoon af)
     _SLOT = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -815,6 +861,11 @@ def main():
     if inst.get("grapjes", True):
         X["gezichten"].op_beeld = X["grapjes"].beeld
     extra.HIK.append(X["grapjes"].hik_start)
+    import gesprek as gesprek_mod                  # 18-12: gesprekken via Gemini Live (verstaat alles, praat met eigen stem)
+    X["gesprek"] = gesprek_mod.Gesprek(X["ai"], robot, bezig, naar_pcm16k, lambda n, a: live_actie(robot, n, a), inst)
+    X["initiatief"] = gesprek_mod.Initiatief(X["gesprek"], X["gezichten"], robot, inst)
+    print("Gesprekken:", "Gemini Live (" + gesprek_mod.MODEL + "), uit zichzelf praten " + ("aan" if inst.get("initiatief", True) else "uit")
+          if X["gesprek"].aan() else "zonder Live (geen sleutel, budget op, of live=false)")
     threading.Thread(target=lambda: maak_spraak("Hoi.", inst["stem"]), daemon=True).start()   # stem alvast opwarmen
     print("SAM:", "versie " + str(robot.status().get("versie")) if robot.status() else "niet bereikbaar (geen probleem met --pc-mic)")
     print('Zeg "Hé Sam" en daarna een commando. Stoppen: Ctrl+C.\n')
@@ -824,6 +875,7 @@ def main():
     meter = luisteren.Spraakmeter() if inst.get("spraakmeter", True) else None
     X["knipmeter"] = luisteren.Spraakmeter() if meter and meter.ok else None
     print("Spraakmeter:", "aan (negeert ruis en muziek zonder stem)" if meter and meter.ok else "uit")
+    live_was_open = False
     spraak_stukken = 0                   # hoeveel stukjes van 32 ms in deze zin echt spraak waren
     for blok in bron:
         if bezig.locked():
@@ -831,6 +883,14 @@ def main():
             if meter and meter.ok:
                 meter.reset()
             continue                      # niet naar onszelf luisteren terwijl SAM praat
+        G = X.get("gesprek")
+        if G and G.open:                          # 18-12: Live-gesprek open: al het geluid naar Gemini, Vosk even niet
+            G.voed(blok)
+            zin_geluid.clear(); spraak_stukken = 0; live_was_open = True
+            continue
+        if live_was_open:
+            live_was_open = False; rec.Reset(); wakker_tot = 0
+            X["gezichten"].actief()
         zin_geluid += blok
         if meter and meter.ok:
             spraak_stukken += sum(p > 0.4 for p in meter.kansen(blok))
@@ -873,6 +933,8 @@ def main():
                 X["gezichten"].actief()                    # 17-12: telt als bezigheid, wekt hem als hij zat te dommelen
                 robot.uitdrukking("luisteren", kop=1)      # 2.1: kopje op, ik luister
                 break
+        if not wakker_tot and tekst in WEKWOORDEN_ZONDER_SAM:   # 18-12: een groet mag zonder "Sam" ervoor
+            wakker_tot = time.time() + 1
         g = X.get("grapjes")                     # 17-12: "gezondheid" na een nies en "boe" tegen de hik mogen zonder "Sam"
         if g and not wakker_tot and ((tekst == "gezondheid" and time.time() - g.nies_tijd < 15) or (tekst == "boe" and time.time() < g.hik_tot)):
             g.doe("gezondheid" if tekst == "gezondheid" else "boe")
@@ -901,7 +963,11 @@ def main():
             vervolg = True                               #  anders reageert hij op muziek uit de laptop)
         if not wakker_tot or time.time() > wakker_tot:
             continue
+        G = X.get("gesprek")
         if not tekst and not onbekend:
+            if G and G.aan() and not vervolg:
+                wakker_tot = 0
+                G.start(reden="Sam")      # 18-12: alleen de naam: Gemini luistert vanaf nu mee
             continue                      # alleen de naam: blijf luisteren
         wakker_tot = 0
         robot.status()
@@ -916,6 +982,17 @@ def main():
 
         if vervolg and not (t_ok := (tekst and zoek_commando(tekst) and past_goed(tekst))):
             wakker_tot = 0
+            continue
+        if tekst in ("stil", "even stil", "wees stil", "hou je mond") and X.get("initiatief"):
+            X["initiatief"].rust_tot = time.time() + 3600
+            robot.uitdrukking("verlegen", 2000)
+            print("  (een uur niet uit zichzelf praten)")
+            continue
+        vast = zoek_commando(tekst) if tekst else None
+        vast = vast if vast and past_goed(tekst) else None
+        lokaal = (vast and not COMMANDO[vast][0].startswith("uitdr:")) or (tekst and set(tekst.split()) & {"timer", "wekker", "youtube", "weer", "regen"})
+        if G and G.aan() and not lokaal:          # 18-12: praatje of iets onbekends: Gemini Live neemt het over
+            G.start(geluid=stuk, reden=tekst or "onbekende zin")
             continue
 
         def doe(t=tekst, geluid=stuk, onbekend=onbekend):
