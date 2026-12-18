@@ -48,7 +48,8 @@ const int PIN_MIC_CLK = 42, PIN_MIC_DATA = 41;
 const uint8_t KANAAL_PAN = 0, KANAAL_KANTEL = 1;
 const float US_PER_GRAAD = 10.0f;
 const float PAN_MIN = -45, PAN_MAX = 45;
-const float KANTEL_MIN = -30, KANTEL_MAX = 20;
+const float KANTEL_MIN = -20, KANTEL_MAX = 30;   // logisch: + = omhoog
+const float KANTEL_TEKEN = -1.0f;              // 2.2i: kantelservo zit gespiegeld (servo - = kop omhoog); servo blijft binnen -30..20
 const float MAX_SNELHEID = 90.0f;               // graden per seconde
 const float KIJK_TEKEN = 1.0f;
 
@@ -333,7 +334,7 @@ void werkServosBij(float dt) {
   kantel = naar(kantel, doelKantel);
   if (fabsf(pan - p0) > 0.05f || fabsf(kantel - k0) > 0.05f) laatsteBeweging = millis();
   schrijfServo(KANAAL_PAN, pan + trimPan);
-  schrijfServo(KANAAL_KANTEL, kantel + trimKantel);
+  schrijfServo(KANAAL_KANTEL, KANTEL_TEKEN * (kantel + trimKantel));
 }
 
 // ---------------------------------------------------------------- uitdrukking, slapen
@@ -776,7 +777,7 @@ void setup() {
   if (pcaOk) {
     pca.begin(); pca.setOscillatorFrequency(27000000); pca.setPWMFreq(50); delay(10);
     huidigeBus = BUS_GEEN; bus(BUS_PCA);         // pca.begin() kan Wire opnieuw starten: zeker weten
-    kijkNaar(0, 0); schrijfServo(KANAAL_PAN, trimPan); schrijfServo(KANAAL_KANTEL, trimKantel);
+    kijkNaar(0, 0); schrijfServo(KANAAL_PAN, trimPan); schrijfServo(KANAAL_KANTEL, KANTEL_TEKEN * trimKantel);
   }
   // I2C: scherm
   bus(BUS_OLED);
