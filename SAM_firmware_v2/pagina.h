@@ -59,12 +59,14 @@ input[type=range]{flex:1}
 <section><h2>Gedrag</h2><div class="knoppen">
 <button id="bLeven" onclick="schakel('leven')">zelf rondkijken</button>
 <button id="bGeluid" onclick="schakel('geluid')">geluid</button>
-<button id="bSlapen" onclick="schakel('slapen')">slapen</button></div></section>
+<button id="bSlapen" onclick="schakel('slapen')">slapen</button>
+<button id="bPiep" onclick="schakel('piepjes')">piepjes</button></div></section>
 
 <section><h2>Midden bijstellen</h2>
+<div class="knoppen"><button id="bKal" onclick="schakel('kalibreren')">kalibreren: stil in het midden</button></div>
 <div class="rij"><label>Pan</label><input type="range" id="tp" min="-20" max="20" step="1" oninput="zetLater('trimPan',this.value)"><span id="tpw"></span></div>
 <div class="rij"><label>Kantel</label><input type="range" id="tk" min="-20" max="20" step="1" oninput="zetLater('trimKantel',this.value)"><span id="tkw"></span></div>
-<small>Staat de kop scheef bij "recht vooruit"? Schuif tot hij recht staat. Wordt bewaard.</small></section>
+<small>Zet eerst "kalibreren" aan: SAM staat dan stil in het midden (ook na opnieuw opstarten). Schuif tot de kop recht vooruit kijkt. Wordt bewaard. Daarna kalibreren weer uit.</small></section>
 
 <section><h2>Info</h2><div id="info"></div>
 <div class="knoppen" style="margin-top:8px"><button onclick="if(confirm('Wifi vergeten? SAM start dan in instelmodus.'))fetch('/api/wifi-vergeten')">wifi vergeten</button></div></section>
@@ -86,7 +88,7 @@ function teken(){
   document.querySelectorAll('[data-s]').forEach(b=>b.classList.toggle('aan',+b.dataset.s===S.stijl));
   document.querySelectorAll('[data-u]').forEach(b=>b.classList.toggle('aan',b.dataset.u===S.uitdrukking));
   $('kop').textContent='v'+S.versie+' - '+(S.wifi||'')+' - '+S.ip;
-  $('bLeven').classList.toggle('aan',S.leven);$('bGeluid').classList.toggle('aan',S.geluid);$('bSlapen').classList.toggle('aan',S.slapen);
+  $('bLeven').classList.toggle('aan',S.leven);$('bGeluid').classList.toggle('aan',S.geluid);$('bSlapen').classList.toggle('aan',S.slapen);$('bPiep').classList.toggle('aan',S.piepjes);$('bKal').classList.toggle('aan',S.kalibreren);
   $('bVolg').classList.toggle('aan',S.camVolgen);$('bSp').classList.toggle('aan',S.camSpiegel);$('bOm').classList.toggle('aan',S.camOmkeren);$('bMic').classList.toggle('aan',S.micReageren);
   $('meter').style.width=Math.min(100,100*Math.log10(1+S.micNiveau)/4.3)+'%';$('micw').textContent='niveau '+S.micNiveau+' - achtergrond '+S.micVloer;
   if(document.activeElement!==$('vol')){$('vol').value=S.volume}$('volw').textContent=S.volume+'%';

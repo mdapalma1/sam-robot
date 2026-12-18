@@ -75,6 +75,7 @@ String ipTekst = "";
 
 float pan = 0, kantel = 0, doelPan = 0, doelKantel = 0, trimPan = 0, trimKantel = 0;
 bool servosAan = false, leven = true, slapen = false, geluidAan = true;
+bool kalibreren = false, piepjes = false;     // 18-12: kalibreerstand (stil in het midden, ook na opstarten); piepjes standaard uit (SAM praat)
 bool camVolgen = true, micReageren = true, camSpiegel = false, camOmkeren = false;
 int volume = 30;
 uint32_t oogDriftTijd = 0;                 // 2.2: ogen dwalen af en toe een beetje af zonder dat de kop beweegt
@@ -162,11 +163,12 @@ void geluidTaak(void *) {
     stilte(20);
   }
 }
-void speel(Geluid g) { if (geluidAan && i2sOk) { speeltTot = millis() + 1500; xQueueSend(geluidRij, &g, 0); } }
+void speelAltijd(Geluid g) { if (geluidAan && i2sOk) { speeltTot = millis() + 1500; xQueueSend(geluidRij, &g, 0); } }
+void speel(Geluid g) { if (piepjes || g == G_SPRAAK) speelAltijd(g); }   // 18-12: piepjes alleen als ze aan staan
 bool speelNaam(const String &n) {
-  if (n == "piep") speel(G_PIEP); else if (n == "blij") speel(G_BLIJ); else if (n == "vraag") speel(G_VRAAG);
-  else if (n == "verdrietig") speel(G_VERDRIETIG); else if (n == "hallo") speel(G_HALLO);
-  else if (n == "verrast") speel(G_VERRAST); else if (n == "toon") speel(G_TOON); else return false;
+  if (n == "piep") speelAltijd(G_PIEP); else if (n == "blij") speelAltijd(G_BLIJ); else if (n == "vraag") speelAltijd(G_VRAAG);
+  else if (n == "verdrietig") speelAltijd(G_VERDRIETIG); else if (n == "hallo") speelAltijd(G_HALLO);
+  else if (n == "verrast") speelAltijd(G_VERRAST); else if (n == "toon") speelAltijd(G_TOON); else return false;
   return true;
 }
 
@@ -501,6 +503,7 @@ String statusJson() {
   s += "\"versie\":\"" SAM_VERSIE "\",";
   s += "\"uitdrukking\":\"" + ogen.uitdrukking + "\",";
   s += "\"pan\":" + String((int)doelPan) + ",\"kantel\":" + String((int)doelKantel) + ",";
+  s += "\"kalibreren\":" + jb(kalibreren) + ",\"piepjes\":" + jb(piepjes) + ",";
   s += "\"leven\":" + jb(leven) + ",\"slapen\":" + jb(slapen) + ",\"geluid\":" + jb(geluidAan) + ",\"volume\":" + String(volume) + ",";
   s += "\"gezichtMs\":" + String(laatsteGezicht ? millis() - laatsteGezicht : 999999) + ",";
   s += "\"camVolgen\":" + jb(camVolgen) + ",\"micReageren\":" + jb(micReageren) + ",\"camSpiegel\":" + jb(camSpiegel) + ",\"camOmkeren\":" + jb(camOmkeren) + ",";
@@ -604,6 +607,7 @@ void webRoutes() {
   server.on("/api/geluid", HTTP_GET, []() { bediend(); speelNaam(server.arg("n")); ok(); });
   server.on("/api/gezicht", HTTP_GET, []() {
     // dx, dy: -1..1, plek van het gezicht in /foto.jpg (zelfde beeld als de bewegingsvolger, dus zelfde tekens)
+    if (kalibreren) { ok(); return; }
     float dx = constrain(server.arg("dx").toFloat(), -1.0f, 1.0f), dy = constrain(server.arg("dy").toFloat(), -1.0f, 1.0f);
     bool nieuw = !laatsteGezicht || millis() - laatsteGezicht > 10000;
     laatsteGezicht = millis();
@@ -623,7 +627,7 @@ void webRoutes() {
   server.on("/api/knipper", HTTP_GET, []() { bediend(); ogen.knipper(); ok(); });
   server.on("/api/instelling", HTTP_GET, []() {
     auto b = [](const char *k, bool &v) { if (server.hasArg(k)) { v = server.arg(k) == "1"; prefs.putBool(k, v); } };
-    b("leven", leven); b("geluid", geluidAan); b("camVolgen", camVolgen); b("micReageren", micReageren);
+    b("leven", leven); b("geluid", geluidAan); b("kalibreren", kalibreren); b("piepjes", piepjes); b("camVolgen", camVolgen); b("micReageren", micReageren);
     bool camWas = camSpiegel != camOmkeren;
     b("camSpiegel", camSpiegel); b("camOmkeren", camOmkeren);
     if (camOk && (server.hasArg("camSpiegel") || server.hasArg("camOmkeren"))) {
@@ -752,6 +756,7 @@ void setup() {
   volume = prefs.getInt("volume", 30);
   geluidAan = prefs.getBool("geluid", true);
   leven = prefs.getBool("leven", true);
+  kalibreren = prefs.getBool("kalibreren", false); piepjes = prefs.getBool("piepjes", false);
   camVolgen = prefs.getBool("camVolgen", true);
   micReageren = prefs.getBool("micReageren", true);
   camSpiegel = prefs.getBool("camSpiegel", false);
@@ -819,7 +824,7 @@ void loop() {
 
   if (nu - vorigeTik >= 33) {                    // ~30 keer per seconde: servo's en daarna het scherm
     float dt = (nu - vorigeTik) / 1000.0f; vorigeTik = nu;
-    leef(nu);
+    if (kalibreren) kijkNaar(0, 0); else leef(nu);   // 18-12: kalibreren = stil in het midden, servo's blijven vasthouden
     werkServosBij(dt);
     // ogen: lopen voor op de beweging EN blijven mee verschoven met de stand van de kop
     // (kop naar links gedraaid = ogen links op het scherm, kop omhoog = ogen hoger)
