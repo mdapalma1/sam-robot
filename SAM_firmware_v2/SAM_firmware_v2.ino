@@ -22,6 +22,7 @@
 #include <Adafruit_SSD1306.h>
 #include <Adafruit_PWMServoDriver.h>
 #include <ESP_I2S.h>
+#include "driver/gpio.h"
 #include <WiFi.h>
 #include <WebServer.h>
 #include <DNSServer.h>
@@ -783,6 +784,11 @@ void setup() {
   micOk = mic.begin(I2S_MODE_PDM_RX, 16000, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO);
   i2s.setPins(PIN_I2S_BCLK, PIN_I2S_LRC, PIN_I2S_DIN);
   if (!VERSTERKER_UIT) i2sOk = i2s.begin(I2S_MODE_STD, GELUID_RATE, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO);
+  if (i2sOk) {                                    // 18-12: lange dupontdraden naar de versterker galmen na (ruis/gekraak, werkt als je er
+    gpio_set_drive_capability((gpio_num_t)PIN_I2S_BCLK, GPIO_DRIVE_CAP_0);   //  een meetpen tegen houdt): zwakste stuurkracht = tragere
+    gpio_set_drive_capability((gpio_num_t)PIN_I2S_LRC, GPIO_DRIVE_CAP_0);    //  flanken = geen dubbele klokpulsen
+    gpio_set_drive_capability((gpio_num_t)PIN_I2S_DIN, GPIO_DRIVE_CAP_0);
+  }
   geluidRij = xQueueCreate(6, sizeof(Geluid));
   xTaskCreatePinnedToCore(geluidTaak, "geluid", 4096, nullptr, 3, nullptr, 0);
   micStroom = xStreamBufferCreate(16000 * 2, 1024);        // 1 s buffer
