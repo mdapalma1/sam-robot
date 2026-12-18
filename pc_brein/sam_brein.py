@@ -233,7 +233,10 @@ def maak_spraak(tekst, stem):
 
 def naar_pcm16k(wav_pad):
     """WAV (willekeurig tempo, 16 bit) -> ruwe PCM 16 kHz mono, zonder extra pakketten."""
-    import audioop  # in Python 3.12 nog aanwezig
+    import warnings
+    with warnings.catch_warnings():                 # 18-12: melding "audioop is deprecated" niet tonen (werkt in 3.12 gewoon)
+        warnings.simplefilter("ignore", DeprecationWarning)
+        import audioop
     with wave.open(wav_pad) as w:
         ch, rate, data = w.getnchannels(), w.getframerate(), w.readframes(w.getnframes())
     if ch == 2:
