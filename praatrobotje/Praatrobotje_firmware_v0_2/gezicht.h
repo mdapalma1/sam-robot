@@ -342,6 +342,8 @@ class Ogen {
   // ---- 19-12: drie getekende stijlen voor het hele ronde scherm ----
   uint16_t *kairosGloed = nullptr;
   uint32_t kairosSleutel = 0xFFFFFFFF;
+  float nx() const { return constrain(kijkX / 14.0f, -1.0f, 1.0f); }   // kijkrichting -1..1 (kijkX tot 14, kijkY tot 7 eenheden)
+  float ny() const { return constrain(kijkY / 7.0f, -1.0f, 1.0f); }
   float praatWaarde(uint32_t nu) const { return praatNiveau >= 0 ? constrain(praatNiveau, 0.0f, 1.0f) : .5f + .45f * sinf(nu * .021f) * sinf(nu * .0067f); }
   void vul(uint16_t k) { uint16_t *b = scherm.doek->buf; for (int i = 0; i < SCHERM_B * SCHERM_H; i++) b[i] = k; }
   // gevulde ellips met zachte zijkanten; dekking 0..256
@@ -396,7 +398,7 @@ class Ogen {
     bool boos = e == "boos", lief = e == "liefdevol", slaap = zzz || e == "slapen" || e == "slapend";
     uint16_t blauw = boos ? rgb(0xff, 0x50, 0x46) : lief ? rgb(0xff, 0x6a, 0xa8) : rgb(0x50, 0xa8, 0xde);
     uint16_t licht = boos ? rgb(0xff, 0xb4, 0xa8) : lief ? rgb(0xff, 0xc8, 0xe0) : rgb(0xbf, 0xe8, 0xff);
-    float cx = 180 + kijkX * 8, cy = 180 + (kijkY + adem) * 8;
+    float cx = 180 + nx() * 14, cy = 180 + ny() * 10 + adem * 3;
     int fel = slaap ? 90 : 256;
     uint32_t sleutel = ((uint32_t)blauw << 1) | (slaap ? 1 : 0);                                // gloed: een keer uitrekenen per kleur
     if (!kairosGloed) kairosGloed = (uint16_t *)heap_caps_malloc(SCHERM_B * SCHERM_H * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -449,7 +451,7 @@ class Ogen {
     bool slaap = zzz || e == "slapen" || e == "slapend";
     float per = (e == "luisteren" || e == "denken" || e == "geconcentreerd") ? 900 : e == "boos" ? 650 : slaap ? 4000 : 1500;
     float p = fmodf(nu / per, 2.0f), pos = (p < 1 ? p : 2 - p) * 7;
-    int y = 180 + (int)((kijkY + adem) * 6);
+    int y = 180 + (int)(ny() * 12 + adem * 3);
     d.fillRoundRect(22, y - 26, 316, 52, 10, rgb(14, 14, 16));
     for (int i = 0; i < 8; i++) {
       float af = fabsf(pos - i), h = expf(-af * af * .9f) + .55f * expf(-af * 1.1f);
@@ -469,7 +471,7 @@ class Ogen {
     Doek &d = *scherm.doek;
     uint16_t lid = meng(th.binnen, th.buiten, 90), wit = rgb(250, 250, 250);
     float f = fmaxf(.05f, 1 - blink);
-    float cx = 180 + kijkX * 10, cy = 166 + (kijkY + adem) * 10;
+    float cx = 180 + nx() * 8, cy = 166 + ny() * 6 + adem * 3;
     for (int k = -1; k <= 1; k += 2) {
       float ox = cx + k * 80, rx = 72, ry = 96;
       if (e == "blij" || e == "verlegen" || (e == "knipoog" && k > 0)) { boogLijn(ox, cy + 44, 62, 18, th.oog, 205, 130); continue; }
@@ -478,8 +480,8 @@ class Ogen {
       if (e == "verrast") { rx *= 1.06f; ry *= 1.06f; }
       schijf(ox, cy, rx, ry * f, wit);
       if (f > .35f) {
-        float ix = ox + kijkX * 26, iy = cy + kijkY * 30;
         float ir = e == "verrast" ? 34 : 40, pr = e == "verrast" ? 13 : e == "luisteren" ? 24 : 20;
+        float ix = ox + nx() * (rx - ir - 6), iy = cy + ny() * (ry - ir - 10) * f;   // iris blijft binnen het wit
         schijf(ix, iy, ir, ir * f, th.oog);
         schijf(ix, iy, pr, pr * f, rgb(8, 10, 14));
         schijf(ix - 13, iy - 15 * f, 9, 9 * f, wit);
@@ -495,7 +497,7 @@ class Ogen {
     }
     if (e == "praten" && mond) {
       float n = praatWaarde(nu);
-      schijf(180 + kijkX * 6, 300, 26, 3 + 16 * n, rgb(8, 10, 14));
+      schijf(180 + nx() * 8, 300, 26, 3 + 16 * n, rgb(8, 10, 14));
     }
   }
 
