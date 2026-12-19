@@ -69,6 +69,18 @@ GEREEDSCHAP = [{"functionDeclarations": [
 DAGEN = ["maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag"]
 
 
+UUR = ["twaalf", "een", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht", "negen", "tien", "elf"]
+
+
+def tijd_in_woorden(nu):
+    """23:10 -> 'tien over elf', 22:40 -> 'tien over half elf' (Nederlandse klok, afgerond op 5 minuten)."""
+    m = int(round(nu.minute / 5.0) * 5); u = nu.hour + (1 if m == 60 else 0); m %= 60
+    h, v = UUR[u % 12], UUR[(u + 1) % 12]
+    return {0: f"{h} uur", 5: f"vijf over {h}", 10: f"tien over {h}", 15: f"kwart over {h}", 20: f"tien voor half {v}",
+            25: f"vijf voor half {v}", 30: f"half {v}", 35: f"vijf over half {v}", 40: f"tien over half {v}",
+            45: f"kwart voor {v}", 50: f"tien voor {v}", 55: f"vijf voor {v}"}[m]
+
+
 def _instructie(ai, inst):
     naam = inst.get("naam", "Marco")
     nu = datetime.datetime.now()
@@ -85,7 +97,8 @@ def _instructie(ai, inst):
         "Hoor je geluid dat niet voor jou bedoeld is (tv, muziek, iemand anders aan de telefoon), zeg dan niets. "
         "Neemt iemand afscheid of vraagt hij je stil te zijn, zeg dan iets kort en gebruik gesprek_klaar. "
         f"Je karakter nu: {karakter}. "
-        f"Het is nu {DAGEN[nu.weekday()]} {nu.day}-{nu.month}-{nu.year}, {nu.hour}:{nu.minute:02d}. {weet}"
+        f"Het is nu {DAGEN[nu.weekday()]} {nu.day}-{nu.month}-{nu.year}, {nu.hour}:{nu.minute:02d} uur "
+        f"(zeg je de tijd, gebruik dan precies dit: '{tijd_in_woorden(nu)}'). {weet}"
     )
 
 
@@ -285,10 +298,14 @@ class Gesprek:
                 self.robot.uitdrukking("luisteren" if self.open else "rust")
 
     def _speel_stroom(self, stuk):
-        """Firmware 2.3: stukjes van ± 0,3 s naar SAM sturen zodra ze binnen zijn (eerste stuk na 0,5 s buffer)."""
+        """Firmware 2.3+: stukjes naar SAM sturen terwijl de rest nog binnenkomt.
+        19-12: Gemini levert ongeveer in spreektempo, dus de voorraad groeit niet vanzelf: eerst BUFFER s verzamelen,
+        daarna stukken van minstens 0,4 s (geen piepkleine POSTs meer als de voorraad laag is: dat gaf haperen)."""
+        BUFFER = float(self.inst.get("live_buffer", 1.2))
         om = Omzetter()
         wacht = bytearray(om(stuk)); self.sec_uit += len(stuk) / (UIT_RATE * 2)
         begin, gestuurd, eind, laatste = None, 0.0, False, time.time()
+        leeg, traagste = 0, 0.0
         while True:
             try:
                 y = self.q_uit.get(timeout=.05)
@@ -301,17 +318,22 @@ class Gesprek:
             if not eind and time.time() - laatste > 4:          # er komt niets meer
                 eind = True
             vooruit = begin + gestuurd - time.time() if begin else 0.0     # zoveel s heeft SAM nog op voorraad
-            if wacht and (eind or (begin is None and len(wacht) >= 16000) or
-                          (begin is not None and (len(wacht) >= 9600 or vooruit < .25))):
+            if wacht and (eind or (begin is None and len(wacht) >= BUFFER * 32000) or
+                          (begin is not None and (len(wacht) >= 12800 or (vooruit < .3 and len(wacht) >= 4800)))):
+                t0 = time.time()
                 self.robot.speel_pcm(bytes(wacht), erbij=begin is not None)
+                traagste = max(traagste, time.time() - t0)
                 if begin is None:
-                    begin = time.time()
-                elif vooruit < 0:                                   # SAM was al uitgepraat: tijdlijn opnieuw
-                    begin = time.time() - gestuurd
+                    begin = t0
+                elif vooruit < 0:                                   # SAM was al uitgepraat: hapering
+                    leeg += 1
+                    begin = t0 - gestuurd
                 gestuurd += len(wacht) / 32000
                 wacht.clear()
             if eind and not wacht:
                 break
+        if leeg or traagste > .3:
+            print(f"  (afspelen: {leeg}x leeggelopen, traagste verzending {traagste:.2f} s)")
         if begin:
             time.sleep(max(0.0, begin + gestuurd - time.time()) + .15)
 

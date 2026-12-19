@@ -276,6 +276,10 @@ def zeg(robot, tekst, stem):
     tekst = _ai.voor_de_stem(tekst)
     if not tekst:
         return
+    G = X.get("gesprek")
+    if G and (G.open or G.praat):                  # 19-12: Gemini praat al: niet tegelijk met de oude stem erdoorheen
+        print("  (oude stem stil tijdens gesprek:", tekst, ")")
+        return
     print("  SAM:", tekst)
     if tekst.rstrip().endswith("?"):
         X["vraag_open_tot"] = time.time() + 2      # SAM stelt een vraag: daarna even luisteren zonder "Sam" (idee wire-pod)
