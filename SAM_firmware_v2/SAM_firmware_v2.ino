@@ -36,7 +36,7 @@
 #include "ogen.h"
 #include "pagina.h"
 
-#define SAM_VERSIE "2.4"
+#define SAM_VERSIE "2.5"
 
 // ---- pinnen ----
 const int PIN_PCA_SDA = D4, PIN_PCA_SCL = D5;
@@ -596,31 +596,38 @@ void stuurOpname() {
 }
 
 size_t spraakOntvangen = 0;
+static void spraakOntvang(bool erbij) {
+  HTTPRaw &r = server.raw();
+  if (r.status == RAW_START) {
+    spraakOntvangen = 0;
+    if (!spraakBuf) spraakBuf = (uint8_t *)ps_malloc(SPRAAK_BYTES);
+    if (!erbij) spraakLees = spraakSchrijf & ~(size_t)1;   // nieuw verhaal: oude rest overslaan
+  } else if (r.status == RAW_WRITE && spraakBuf) {
+    for (size_t i = 0; i < r.currentSize; i++) {
+      if (spraakSchrijf - spraakLees >= SPRAAK_BYTES - 2) break;     // ring vol: rest weggooien
+      spraakBuf[spraakSchrijf % SPRAAK_BYTES] = r.buf[i];
+      spraakSchrijf++;
+      spraakOntvangen++;
+    }
+  }
+}
+static void spraakNieuw() { spraakOntvang(false); }
+static void spraakErbij() { spraakOntvang(true); }
 void webRoutes() {
   server.on("/", HTTP_GET, []() { server.send_P(200, "text/html", instelModus ? INSTEL_HTML : BEDIENING_HTML); });
   server.on("/api/status", HTTP_GET, ok);
   server.on("/foto.jpg", HTTP_GET, stuurFoto);
   server.on("/test", HTTP_GET, []() { server.send_P(200, "text/html", TEST_HTML); });
   server.on("/opname.wav", HTTP_GET, stuurOpname);
-  server.on("/api/speel", HTTP_POST, []() {
-    if (!i2sOk) { server.send(503, "text/plain", "geen versterker"); return; }
-    if (!spraakBezig) { spraakBezig = true; xQueueSend(geluidRij, (const void *)&(const Geluid &)G_SPRAAK, 0); }
-    server.send(200, "text/plain", String(spraakOntvangen));
-  }, []() {
-    HTTPRaw &r = server.raw();
-    if (r.status == RAW_START) {
-      spraakOntvangen = 0;
-      if (!spraakBuf) spraakBuf = (uint8_t *)ps_malloc(SPRAAK_BYTES);
-      if (!server.hasArg("erbij")) spraakLees = spraakSchrijf & ~(size_t)1;   // nieuw verhaal: oude rest overslaan
-    } else if (r.status == RAW_WRITE && spraakBuf) {
-      for (size_t i = 0; i < r.currentSize; i++) {
-        if (spraakSchrijf - spraakLees >= SPRAAK_BYTES - 2) break;     // ring vol: rest weggooien
-        spraakBuf[spraakSchrijf % SPRAAK_BYTES] = r.buf[i];
-        spraakSchrijf++;
-        spraakOntvangen++;
-      }
-    }
-  });
+  // 2.5: "erbij" heeft een eigen adres. De webserver leest ?erbij=1 pas NA het geluid, dus bij RAW_START zag hij het niet
+  // en gooide hij bij elk stukje het nog niet gespeelde deel weg (Marco hoorde "het ... aalf").
+  for (int erbij = 0; erbij < 2; erbij++) {
+    server.on(erbij ? "/api/speel_erbij" : "/api/speel", HTTP_POST, []() {
+      if (!i2sOk) { server.send(503, "text/plain", "geen versterker"); return; }
+      if (!spraakBezig) { spraakBezig = true; xQueueSend(geluidRij, (const void *)&(const Geluid &)G_SPRAAK, 0); }
+      server.send(200, "text/plain", String(spraakOntvangen));
+    }, erbij ? spraakErbij : spraakNieuw);
+  }
   server.on("/api/uitdrukking", HTTP_GET, []() {
     bediend(); String n = server.arg("n");
     if (slapen && n != "slapen") gaSlapen(false);

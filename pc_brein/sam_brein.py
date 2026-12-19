@@ -157,6 +157,7 @@ class Robot:
         s = self.api("status")
         if s:                                       # 18-12: geen antwoord (SAM even druk) = laatste stand houden, niet naar de pc
             self.heeft_luidspreker = bool(s.get("i2s"))
+            self.versie = str(s.get("versie", ""))
         self.stijl = int(s.get("stijl", 0))
         st = s.get("stijlen", 13); self.aantal_stijlen = len(st) if isinstance(st, list) else int(st)
         return s
@@ -168,7 +169,8 @@ class Robot:
         self.api("kijk", pan=pan, kantel=kantel)
 
     def speel_pcm(self, pcm16k, erbij=False):
-        req = urllib.request.Request(f"http://{self.adres}/api/speel" + ("?erbij=1" if erbij else ""), data=pcm16k, method="POST",
+        pad = "/api/speel_erbij" if erbij and getattr(self, "versie", "") >= "2.5" else "/api/speel" + ("?erbij=1" if erbij else "")
+        req = urllib.request.Request(f"http://{self.adres}{pad}", data=pcm16k, method="POST",   # 19-12: 2.5 eigen adres voor erbij
                                      headers={"Content-Type": "application/octet-stream"})
         urllib.request.urlopen(req, timeout=10).read()
 
