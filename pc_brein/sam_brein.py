@@ -120,7 +120,9 @@ COMMANDO.update({
     "je bent stom": ("uitdr:verdrietig", "Ah. Dat vind ik niet leuk."), "dank je": ("uitdr:verlegen", "Graag gedaan."),
     "even stil": ("uitdr:verlegen", None), "wees stil": ("uitdr:verlegen", None), "hou je mond": ("uitdr:verlegen", None),
 })
-WEKWOORDEN_ZONDER_SAM = {"hallo", "hoi", "hallo sam", "dag sam", "goedemorgen", "goedemiddag", "goedenavond", "welterusten", "doei"}
+WEKWOORDEN_ZONDER_SAM = {"hallo", "hoi", "hallo sam", "dag sam", "goedemorgen", "goedemiddag", "goedenavond", "welterusten", "doei",
+                         "hoe laat is het", "hoe gaat het", "hoe gaat het met je", "wat zie je", "wat voor weer is het",
+                         "wat is het weer", "welke dag is het", "ben je er"}   # 19-12: Vosk mist "Sam" vaak; deze vragen zijn duidelijk genoeg
 JA, NEE = ("ja", "ja graag", "ja dat bedoel ik", "precies"), ("nee", "nee dank je", "laat maar")
 GRAMMATICA = sorted(set(WEKWOORDEN + list(COMMANDO) + extra.EXTRA_GRAMMATICA + list(JA) + list(NEE) + ["[unk]"]))
 X = {}   # klok, gezichten, inst (gezet in main)
