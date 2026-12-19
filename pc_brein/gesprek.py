@@ -301,7 +301,7 @@ class Gesprek:
         """Firmware 2.3+: stukjes naar SAM sturen terwijl de rest nog binnenkomt.
         19-12: Gemini levert ongeveer in spreektempo, dus de voorraad groeit niet vanzelf: eerst BUFFER s verzamelen,
         daarna stukken van minstens 0,4 s (geen piepkleine POSTs meer als de voorraad laag is: dat gaf haperen)."""
-        BUFFER = float(self.inst.get("live_buffer", 1.2))
+        BUFFER = float(self.inst.get("live_buffer", 4.0))   # 19-12: bij zwakke wifi werden zinnen opgeslokt: meestal hele beurt in één keer
         om = Omzetter()
         wacht = bytearray(om(stuk)); self.sec_uit += len(stuk) / (UIT_RATE * 2)
         begin, gestuurd, eind, laatste = None, 0.0, False, time.time()
@@ -319,7 +319,7 @@ class Gesprek:
                 eind = True
             vooruit = begin + gestuurd - time.time() if begin else 0.0     # zoveel s heeft SAM nog op voorraad
             if wacht and (eind or (begin is None and len(wacht) >= BUFFER * 32000) or
-                          (begin is not None and (len(wacht) >= 12800 or (vooruit < .3 and len(wacht) >= 4800)))):
+                          (begin is not None and (len(wacht) >= 32000 or (vooruit < 1.0 and len(wacht) >= 9600)))):
                 t0 = time.time()
                 self.robot.speel_pcm(bytes(wacht), erbij=begin is not None)
                 traagste = max(traagste, time.time() - t0)
