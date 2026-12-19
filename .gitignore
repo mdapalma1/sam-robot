@@ -34,3 +34,4 @@ pc_brein/modellen/
 pc_brein/vosk-model-*/
 vervallen/
 **/__pycache__/
+pc_brein/stem_cache/

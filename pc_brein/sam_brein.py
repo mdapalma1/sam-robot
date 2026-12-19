@@ -259,6 +259,11 @@ def gemini_spraak(tekst):
             d = json.loads(r.read())
         deel = next(p["inlineData"] for p in d["candidates"][0]["content"]["parts"] if "inlineData" in p)
         pcm = base64.b64decode(deel["data"])
+        if pcm[:4] == b"RIFF":                      # 19-12: Google stuurt een heel WAV-bestand: kop eraf, anders klinkt die kop als ruis
+            import io
+            with wave.open(io.BytesIO(pcm)) as f:
+                rate_wav, pcm = f.getframerate(), f.readframes(f.getnframes())
+            deel = dict(deel, mimeType=f"audio/pcm;rate={rate_wav}")
         rate = int(re.search(r"rate=(\d+)", deel.get("mimeType", "")).group(1)) if "rate=" in deel.get("mimeType", "") else 24000
     except Exception as e:
         print("  (Gemini-stem mislukt, dan de Windows-stem:", str(e)[:120], ")")
@@ -300,6 +305,9 @@ def naar_pcm16k(wav_pad):
         import audioop
     with wave.open(wav_pad) as w:
         ch, rate, data = w.getnchannels(), w.getframerate(), w.readframes(w.getnframes())
+    if os.path.dirname(os.path.abspath(wav_pad)) == STEM_CACHE and rate == 24000 and ch == 1:
+        import gesprek                             # 19-12: Gemini-stem precies zo omzetten als in de Live-gesprekken (zelfde klank)
+        return gesprek.Omzetter()(data)
     if ch == 2:
         data = audioop.tomono(data, 2, .5, .5)
     data, _ = audioop.ratecv(data, 2, 1, rate, RATE, None)
@@ -990,6 +998,8 @@ def main():
         if not tekst and not (wakker_tot and onbekend):
             continue
         print("gehoord:", ruw)
+        if not wakker_tot and tekst.split()[:1] == ["zet"] and tekst not in COMMANDO:   # 19-12: Vosk maakt van "Sam" vaak "zet"
+            tekst = "sam" + tekst[3:]                                                 #  ("zet hoi", "zet een half"): dan toch wakker
         # "hé sam hoe laat is het" in één adem mag ook
         for w in sorted(WEKWOORDEN, key=len, reverse=True):
             if tekst == w or tekst.startswith(w + " "):
