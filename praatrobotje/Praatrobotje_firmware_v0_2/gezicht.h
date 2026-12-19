@@ -9,6 +9,8 @@
 #pragma once
 #include "scherm.h"
 #include "ogen_rond.h"   // de 12 getekende oogstijlen van SAM (gereedschap/maak_ogen_rond.py)
+#include "gezichtjes_nieuw.h"   // 19-12: 4 nieuwe stijlen met mondje + 21 symboolschermen (gereedschap/maak_gezichtjes_nieuw.py)
+static const int AANTAL_STIJLEN = AANTAL_BEELDSTIJLEN + AANTAL_NIEUWE_STIJLEN;   // zonder stijl 0 (SAM)
 
 // ---------------------------------------------------------------- vormen (ongewijzigd uit SAM)
 struct OogVorm { float w, h, r, y, slope, lid, smile, heart; };
@@ -117,8 +119,13 @@ class Ogen {
     van = huidige(); naar = vormVan(e); morphStart = millis(); uitdrukking = e;
     if (stijl > 0) knipper();        // bij de getekende stijlen wisselt het beeld achter een knipper
   }
-  void zetStijl(int s) { s = constrain(s, 0, AANTAL_BEELDSTIJLEN); if (s != stijl) { stijl = s; knipper(); } }
-  static const char *stijlNaam(int s) { return s == 0 ? "SAM" : BEELDSTIJL_NAAM[s - 1]; }
+  void zetStijl(int s) { s = constrain(s, 0, AANTAL_STIJLEN); if (s != stijl) { stijl = s; knipper(); } }
+  static const char *stijlNaam(int s) { return s == 0 ? "SAM" : s <= AANTAL_BEELDSTIJLEN ? BEELDSTIJL_NAAM[s - 1] : NIEUWE_STIJL_NAAM[s - 1 - AANTAL_BEELDSTIJLEN]; }
+  // 19-12: symboolscherm (hart, laden, praten, luisteren ...) in plaats van het gezicht; ms = 0: blijft staan
+  int symbool = -1;
+  uint32_t symboolTot = 0, symboolStart = 0;
+  static int symboolNr(const String &n) { for (int i = 0; i < AANTAL_SYMBOLEN; i++) if (n == SYMBOOL_NAAM[i]) return i; return -1; }
+  void zetSymbool(int i, uint32_t ms) { symbool = i; symboolStart = millis(); symboolTot = (i >= 0 && ms) ? millis() + ms : 0; }
   void knipper() { if (knipStart == 0) knipStart = millis(); }
   void zetThema(int t) { t = constrain(t, 0, AANTAL_THEMAS - 1); if (t != thema) { thema = t; achtergrondThema = -1; } }
 
@@ -136,6 +143,8 @@ class Ogen {
     Doek &d = *scherm.doek;
     memcpy(d.buf, achtergrond, SCHERM_B * SCHERM_H * 2);
     const Thema &th = THEMAS[thema];
+    if (symboolTot && nu >= symboolTot) { symbool = -1; symboolTot = 0; }
+    if (symbool >= 0) { tekenSymbool(nu); return; }
     if (stijl > 0) { tekenStijl(blink, nu, th); tekenVersiering(nu, th); tekenZzz(nu, th); return; }
     Gezicht g = huidige();
     float puls = uitdrukking == "praten" ? 1.0f + 0.05f * sinf(nu * 0.025f) : 1.0f;
@@ -277,6 +286,16 @@ class Ogen {
     if (doel != beeldIndex && (blink > .7f || knipStart == 0)) beeldIndex = doel;   // pas wisselen als de ogen dicht zijn
     int s = stijl - 1;
     float f = fmaxf(.06f, 1 - blink);
+    if (s >= AANTAL_BEELDSTIJLEN) {                       // 19-12: nieuwe stijl: heel gezicht met mondje, kleur per uitdrukking
+      int n = s - AANTAL_BEELDSTIJLEN, b = beeldIndex;
+      if (uitdrukking == "praten" && mond) {
+        bool open = praatNiveau >= 0 ? praatNiveau > .3f : (nu / 130) % 3 != 0;
+        if (open) b = NIEUW_PRAAT;
+      }
+      plak(NIEUW_RLE + NIEUW_BEGIN[n][b], NIEUW_RIJ[n * (AANTAL_STIJL_UITDR + 1) + b], OOG_BEELD_B, OOG_BEELD_H,
+           180 + kijkX * SCHAAL, OOG_Y + (kijkY + adem) * SCHAAL, grootte, f, NIEUW_KLEUR[beeldIndex]);
+      return;
+    }
     float sc = grootte * (uitdrukking == "praten" ? 1.0f + 0.05f * sinf(nu * 0.025f) : 1.0f);
     plak(OOG_RLE + OOG_BEGIN[s][beeldIndex], OOG_RIJ[s * AANTAL_STIJL_UITDR + beeldIndex], OOG_BEELD_B, OOG_BEELD_H,
          180 + kijkX * SCHAAL, OOG_Y + (kijkY + adem) * SCHAAL, sc, f, th.oog);
@@ -287,6 +306,28 @@ class Ogen {
         m = open ? MOND_PRAAT : stijlIndex("rust");
       }
       plak(MOND_RLE + MOND_BEGIN[m], MOND_RIJ[m], MOND_BEELD_B, MOND_BEELD_H, 180 + kijkX * SCHAAL * .6f, MOND_Y + kijkY * SCHAAL * .6f, 1.2f, 1.0f, th.mond);
+    }
+  }
+
+  // 19-12: symboolscherm, 8 beeldjes per seconde, met lichtring langs de rand bij laden / praten / luisteren
+  void tekenSymbool(uint32_t nu) {
+    int i = symbool, a = SYMBOOL_AANTAL[i];
+    int fr = SYMBOOL_EERSTE[i] + (int)(((nu - symboolStart) / 125) % a);
+    uint16_t k = SYMBOOL_KLEUR[i];
+    plak(NIEUW_RLE + SYMBOOL_BEGIN[fr], SYMBOOL_RIJ[fr], OOG_BEELD_B, OOG_BEELD_H, 180, 175, 1.0f, 1.0f, k);
+    int r = SYMBOOL_RAND[i];
+    if (r == 1) ring(-90 + ((nu - symboolStart) / 125 % 18) * 20.0f, 108, k);
+    else if (r == 2) ring(-90, 108 + 252 * (praatNiveau >= 0 ? constrain(praatNiveau, 0.0f, 1.0f) : .5f + .4f * sinf(nu * .006f)), k);
+    else if (r == 3) ring(-90, 360, k);
+  }
+  void ring(float start, float graden, uint16_t k) {      // boog langs de rand, 7 px dik
+    uint16_t *buf = scherm.doek->buf;
+    for (float g = 0; g < graden; g += .25f) {
+      float h = (start + g) * PI / 180, c = cosf(h), sn = sinf(h);
+      for (float rr = 164; rr <= 171; rr += .7f) {
+        int x = (int)(180 + rr * c), y = (int)(180 + rr * sn);
+        if (x >= 0 && x < SCHERM_B && y >= 0 && y < SCHERM_H) buf[y * SCHERM_B + x] = k;
+      }
     }
   }
 

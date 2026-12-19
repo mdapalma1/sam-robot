@@ -1,4 +1,4 @@
-// Praatrobotje firmware v0.2 (17-12-2026), nog niet getest op het bordje.
+// Praatrobotje firmware v0.2 (17-12-2026; 19-12: getest op het bordje, achtergrondlicht 4000 Hz, 4 nieuwe gezichtsstijlen + 21 symboolschermen via /api/symbool).
 // Nieuw in 0.2 (voor het praatrobot-brein op de pc, zelfde opzet als SAM v2):
 //   - ogen ademen (instelling ademen=0/1) en plaatjes over de ogen (hart, ader, zweet, duizelig, blos, denken, wereld;
 //     vanzelf bij sommige uitdrukkingen, of /api/uitdrukking?n=..&v=hart&vms=3000)
@@ -285,7 +285,9 @@ String statusJson() {
   s += "\"thema\":" + String(ogen.thema) + ",\"themas\":[";
   for (int i = 0; i < AANTAL_THEMAS; i++) { if (i) s += ","; s += "\""; s += THEMAS[i].naam; s += "\""; }
   s += "],\"stijl\":" + String(ogen.stijl) + ",\"stijlen\":[";
-  for (int i = 0; i <= AANTAL_BEELDSTIJLEN; i++) { if (i) s += ","; s += "\""; s += Ogen::stijlNaam(i); s += "\""; }
+  for (int i = 0; i <= AANTAL_STIJLEN; i++) { if (i) s += ","; s += "\""; s += Ogen::stijlNaam(i); s += "\""; }
+  s += "],\"symbool\":\"" + String(ogen.symbool >= 0 ? SYMBOOL_NAAM[ogen.symbool] : "") + "\",\"symbolen\":[";
+  for (int i = 0; i < AANTAL_SYMBOLEN; i++) { if (i) s += ","; s += "\""; s += SYMBOOL_NAAM[i]; s += "\""; }
   s += "],";
   s += "\"scherm\":" + jb(schermOk) + ",\"paneel\":\"" + String(id) + "\",\"i2s\":" + jb(i2sOk) + ",\"mic\":" + jb(micOk) + ",\"psram\":" + jb(psramFound()) + ",";
   s += "\"micNiveau\":" + String((int)micNiveau) + ",\"micVloer\":" + String((int)micVloer) + ",";
@@ -341,6 +343,14 @@ void webRoutes() {
     if (slapen && n != "slapen") gaSlapen(false);
     zetUitdrukking(n, server.hasArg("ms") ? server.arg("ms").toInt() : 0);
     if (server.hasArg("v")) ogen.zetVersiering(server.arg("v"), server.hasArg("vms") ? server.arg("vms").toInt() : 3000);   // 0.2
+    ok();
+  });
+  server.on("/api/symbool", HTTP_GET, []() {      // 19-12: n=<naam> (hart, laden, praten ...) of n=uit; ms=0 = blijft staan
+    bediend();
+    String n = server.arg("n");
+    int i = Ogen::symboolNr(n);
+    if (i < 0 && n != "uit" && n.length()) { server.send(400, "text/plain", "onbekend symbool"); return; }
+    ogen.zetSymbool(i, server.hasArg("ms") ? server.arg("ms").toInt() : 4000);
     ok();
   });
   server.on("/api/kijk", HTTP_GET, []() {         // x en y van -1 tot 1, of pan/kantel in graden (zoals SAM)
@@ -485,7 +495,7 @@ void serieel() {
   else if (c == 'p') speel(G_PIEP);
   else if (c == 'z') gaSlapen(!slapen);
   else if (c == 'l') { leven = !leven; Serial.printf("leven %s\n", leven ? "aan" : "uit"); }
-  else if (c == 's') { ogen.zetStijl((ogen.stijl + 1) % (AANTAL_BEELDSTIJLEN + 1)); Serial.printf("stijl %s\n", Ogen::stijlNaam(ogen.stijl)); }
+  else if (c == 's') { ogen.zetStijl((ogen.stijl + 1) % (AANTAL_STIJLEN + 1)); Serial.printf("stijl %s\n", Ogen::stijlNaam(ogen.stijl)); }
   else if (c == 'g') { ogen.zetThema((ogen.thema + 1) % AANTAL_THEMAS); Serial.printf("thema %s\n", THEMAS[ogen.thema].naam); }
   else if (c == 'f') { prefs.remove("ssid"); prefs.remove("pw"); Serial.println("wifi vergeten"); delay(300); ESP.restart(); }
   else hulp();

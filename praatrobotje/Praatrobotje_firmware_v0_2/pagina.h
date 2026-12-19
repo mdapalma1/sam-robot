@@ -38,6 +38,7 @@ input[type=range]{flex:1}
 <h1>Praatrobotje</h1><small id="kop">verbinden...</small> <a href="/test" style="color:#e8b64c;float:right">testdashboard &rarr;</a>
 
 <section><h2>Soort ogen</h2><div class="knoppen" id="stijl"></div></section>
+<section><h2>Plaatjes</h2><div class="knoppen" id="symb"></div></section>
 
 <section><h2>Kleuren</h2><div class="knoppen" id="thema"></div>
 <div class="knoppen" style="margin-top:8px"><button id="bMond" onclick="schakel('mond')">mondje</button><button id="bGlans" onclick="schakel('glans')">glans in de ogen</button></div>
@@ -80,6 +81,7 @@ function teken(){
   document.querySelectorAll('[data-t]').forEach(b=>b.classList.toggle('aan',+b.dataset.t===S.thema));
   if(S.stijlen&&!$('stijl').children.length)$('stijl').innerHTML=S.stijlen.map((n,i)=>`<button data-s="${i}" onclick="api('instelling','stijl=${i}')">${n}</button>`).join('');
   document.querySelectorAll('[data-s]').forEach(b=>b.classList.toggle('aan',+b.dataset.s===S.stijl));
+  if(S.symbolen&&!$('symb').children.length)$('symb').innerHTML=S.symbolen.map(n=>`<button onclick="api('symbool','n=${n}&ms=5000')">${n.replace('_',' ')}</button>`).join('')+`<button onclick="api('symbool','n=uit')">uit</button>`;
   document.querySelectorAll('[data-u]').forEach(b=>b.classList.toggle('aan',b.dataset.u===S.uitdrukking));
   $('bMond').classList.toggle('aan',S.mond);$('bGlans').classList.toggle('aan',S.glans);
   $('kop').textContent='v'+S.versie+' - '+(S.wifi||'')+' - '+S.ip;
