@@ -57,6 +57,11 @@ GEREEDSCHAP = [{"functionDeclarations": [
      "parameters": {"type": "OBJECT", "properties": {"feit": {"type": "STRING"}}, "required": ["feit"]}},
     {"name": "ga_slapen", "description": "Ga slapen (ogen dicht). Alleen als daarom gevraagd wordt.",
      "parameters": {"type": "OBJECT", "properties": {}}},
+    {"name": "symbool", "description": "Toon een paar seconden een plaatje op je scherm in plaats van je ogen: zon of regen bij het weer, "
+                                       "klok bij tijd of timer, hart als iets lief is, muziek bij een liedje, idee bij een goed idee, vraag bij twijfel.",
+     "parameters": {"type": "OBJECT", "properties": {"naam": {"type": "STRING", "enum": [
+         "hart", "laden", "denken", "vraag", "uitroep", "let_op", "bericht", "batterij", "muziek", "idee", "wifi", "zon", "regen", "klok",
+         "duizelig", "zonnebril", "flits", "duim", "downloaden"]}}, "required": ["naam"]}},
     {"name": "gesprek_klaar", "description": "Het gesprek is klaar: de ander neemt afscheid of vraagt je stil te zijn.",
      "parameters": {"type": "OBJECT", "properties": {}}},
 ]}]

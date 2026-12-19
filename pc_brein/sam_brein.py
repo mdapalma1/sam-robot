@@ -539,6 +539,9 @@ def live_actie(robot, naam, args):
     if naam == "gezicht":
         robot.uitdrukking(args.get("uitdrukking", "blij"), 3000)
         return "ok"
+    if naam == "symbool":                      # 19-12: symboolscherm (firmware 2.4)
+        robot.api("symbool", n=args.get("naam", "hart"), ms=3500)
+        return "ok"
     if naam == "ga_slapen":
         robot.api("instelling", slapen=1)
         return "ok, je slaapt nu"
