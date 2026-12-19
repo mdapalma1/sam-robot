@@ -36,7 +36,7 @@
 #include "ogen.h"
 #include "pagina.h"
 
-#define SAM_VERSIE "2.3"
+#define SAM_VERSIE "2.4"
 
 // ---- pinnen ----
 const int PIN_PCA_SDA = D4, PIN_PCA_SCL = D5;
@@ -532,6 +532,8 @@ String statusJson() {
   s += "\"mond\":" + jb(ogen.mond) + ",\"glans\":" + jb(ogen.glans) + ",";
   s += "\"stijl\":" + String(ogen.stijl) + ",\"stijlen\":[";
   for (int i = 0; i < AANTAL_STIJLEN; i++) { if (i) s += ","; s += "\""; s += STIJL_NAAM[i]; s += "\""; }
+  s += "],\"symbolen\":[";
+  for (int i = 0; i < AANTAL_SYMBOLEN; i++) { if (i) s += ","; s += "\""; s += SYMBOOL_NAAM[i]; s += "\""; }
   s += "],";
   s += "\"trimPan\":" + String((int)trimPan) + ",\"trimKantel\":" + String((int)trimKantel) + ",";
   s += "\"oled\":" + jb(oledOk) + ",\"pca\":" + jb(pcaOk) + ",\"i2s\":" + jb(i2sOk) + ",\"cam\":" + jb(camOk) + ",\"mic\":" + jb(micOk) + ",";
@@ -651,6 +653,11 @@ void webRoutes() {
   server.on("/api/klap", HTTP_GET, []() { krijgKlap(); ok(); });   // 2.2: zelfde als een harde knal
   server.on("/api/tekst", HTTP_GET, []() {         // 2.2: korte tekst op het scherm (timer, wat hij verstond ...)
     ogen.zetTekst(server.arg("t"), server.hasArg("ms") ? server.arg("ms").toInt() : 3000); ok();
+  });
+  server.on("/api/symbool", HTTP_GET, []() {       // 2.4: symboolscherm (n=hart|laden|praten|...|uit, ms=0 = blijft staan)
+    bediend();
+    if (!ogen.zetSymbool(server.arg("n"), server.hasArg("ms") ? server.arg("ms").toInt() : 3000)) { server.send(404, "text/plain", "onbekend symbool"); return; }
+    ok();
   });
   server.on("/api/knipper", HTTP_GET, []() { bediend(); ogen.knipper(); ok(); });
   server.on("/api/instelling", HTTP_GET, []() {

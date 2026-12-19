@@ -41,6 +41,8 @@ input[type=range]{flex:1}
 
 <section><h2>Uitdrukking</h2><div class="knoppen" id="uit"></div></section>
 
+<section><h2>Symbolen (3 s)</h2><div class="knoppen" id="sym"></div></section>
+
 <section><h2>Wat SAM ziet</h2><img id="foto" style="width:100%;border-radius:8px;background:#000;min-height:60px" alt="camera">
 <div class="knoppen" style="margin-top:8px"><button id="bCam" onclick="camAan=!camAan;$('bCam').classList.toggle('aan',camAan);if(camAan)foto()">beeld aan</button>
 <button id="bVolg" onclick="schakel('camVolgen')">beweging volgen</button>
@@ -84,6 +86,7 @@ let gebouwd=false;
 function teken(){
   if(!gebouwd&&S.uitdrukkingen){$('uit').innerHTML=S.uitdrukkingen.map(u=>`<button data-u="${u}" onclick="api('uitdrukking','n=${u}')">${u}</button>`).join('');gebouwd=true}
   if(S.stijlen&&!$('stijl').children.length)$('stijl').innerHTML=S.stijlen.map((n,i)=>`<button data-s="${i}" onclick="api('instelling','stijl=${i}')">${n}</button>`).join('');
+  if(S.symbolen&&!$('sym').children.length)$('sym').innerHTML=S.symbolen.map(n=>`<button onclick="api('symbool','n=${n}')">${n.replace('_',' ')}</button>`).join('');
   $('bMond').classList.toggle('aan',S.mond);$('bGlans').classList.toggle('aan',S.glans);
   document.querySelectorAll('[data-s]').forEach(b=>b.classList.toggle('aan',+b.dataset.s===S.stijl));
   document.querySelectorAll('[data-u]').forEach(b=>b.classList.toggle('aan',b.dataset.u===S.uitdrukking));

@@ -4,6 +4,7 @@
 #pragma once
 #include <Adafruit_SSD1306.h>
 #include "ogen_stijlen.h"
+#include "symbolen.h"      // 2.4: symboolschermen (hart, laden, praten, zon ...)
 
 struct OogVorm { float w, h, r, y, slope, lid, smile, heart; };
 struct Gezicht { OogVorm a, b; };   // a = links (van voren gezien), b = rechts
@@ -300,6 +301,21 @@ class Ogen {
   String tekst = "";               // 2.2: korte tekst in plaats van de ogen
   uint32_t tekstTot = 0;
   void zetTekst(const String &t, uint32_t ms) { tekst = t.substring(0, 40); tekstTot = millis() + constrain(ms, 300u, 15000u); }
+  int symbool = -1;                 // 2.4: symboolscherm in plaats van de ogen (-1 = geen)
+  uint32_t symboolTot = 0, symboolStart = 0;
+  bool zetSymbool(const String &n, uint32_t ms) {
+    for (int i = 0; i < AANTAL_SYMBOLEN; i++)
+      if (n == SYMBOOL_NAAM[i]) { symbool = i; symboolStart = millis(); symboolTot = ms ? millis() + ms : 0; return true; }
+    symbool = -1; return n == "uit" || n == "";
+  }
+  void tekenSymbool(uint32_t nu) {
+    int f = ((nu - symboolStart) / 125) % SYMBOOL_AANTAL[symbool];       // 8 beeldjes per seconde
+    const uint8_t *b = SYMBOOL_BEELD[SYMBOOL_START[symbool] + f];
+    scherm.clearDisplay();
+    for (int y = 0; y < 64; y++)
+      for (int x = 0; x < 128; x++)
+        if (pgm_read_byte(&b[(y >> 3) * 128 + x]) & (1 << (y & 7))) scherm.drawPixel(x, y, SSD1306_WHITE);
+  }
   void zetVersiering(const String &v, uint32_t ms) { versiering = v; versieringTot = ms ? millis() + ms : 0; }
   void teken(bool tonen = true) {
     uint32_t nu = millis();
@@ -307,6 +323,8 @@ class Ogen {
     adem = ademen ? 0.9f * sinf(nu * (2 * PI / 4200.0f)) : 0;
     if (tekst.length() && nu < tekstTot) { tekenTekst(); if (tonen) scherm.display(); return; }
     if (tekst.length()) tekst = "";
+    if (symbool >= 0 && symboolTot && nu >= symboolTot) symbool = -1;
+    if (symbool >= 0) { tekenSymbool(nu); if (tonen) scherm.display(); return; }
     if (tekenEffectVol(nu)) { tekenKlap(nu); if (tonen) scherm.display(); return; }
     float blink = 0;
     if (knipStart) {                         // 60 ms dicht, 90 ms open
@@ -461,7 +479,7 @@ class Ogen {
         }
     }
   }
-  bool mondActief() { return mond && !(stijl > 0 && stijl < AANTAL_STIJLEN && strcmp(STIJL_ID[stijl], "kaomoji") == 0); }
+  bool mondActief() { return mond && !(stijl > 0 && stijl < AANTAL_STIJLEN && STIJL_EIGEN_MOND[stijl]); }   // 2.4: stijlen met eigen mondje
   void tekenMond(uint32_t nu) {
     int m = stijlIndex(uitdrukking);
     if (uitdrukking == "praten") m = ((nu / 130) % 3 == 0) ? stijlIndex("rust") : MOND_PRAAT;   // mondje gaat open en dicht

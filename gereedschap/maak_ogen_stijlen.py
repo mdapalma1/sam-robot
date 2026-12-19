@@ -5,7 +5,8 @@ import json, base64, math, os, sys
 from PIL import Image, ImageDraw
 
 HIER = os.path.dirname(os.path.abspath(__file__))
-UIT_H = os.path.join(HIER, '..', 'SAM_firmware_v1_1', 'ogen_stijlen.h')
+UIT_H = os.path.join(HIER, '..', 'SAM_firmware_v2', 'ogen_stijlen.h')   # 19-12: v2 (v1_1 is oud)
+UIT_SYM = os.path.join(HIER, '..', 'SAM_firmware_v2', 'symbolen.h')
 UIT_PNG = os.path.join(HIER, 'ogen_stijlen_overzicht.png')
 K = 4                      # tekenen op 4x, daarna verkleinen
 W, H = 128, 64
@@ -279,6 +280,34 @@ STIJLEN = [(s, NAMEN[s], studio(s)) for s in d['styles']]
 STIJLEN += [('anime', 'Anime', anime('anime')), ('kawaii', 'Kawaii', anime('kawaii')), ('sterren', 'Sterretjes', anime('sterren')),
             ('wimpers', 'Wimpers', wimpers_stijl()), ('kaomoji', 'Kaomoji', kaomoji_stijl())]
 
+# 19-12: vier nieuwe stijlen met eigen mondje + symboolschermen (maak_nieuwe_gezichtjes.py, Marco: "alles erin")
+import maak_nieuwe_gezichtjes as NG
+def pagina(im):
+    px = im.load(); b = bytearray(1024)
+    for y in range(H):
+        for x in range(W):
+            if px[x, y] > 110: b[(y >> 3) * W + x] |= 1 << (y & 7)
+    return bytes(b)
+for _s, _n in NG.STIJLEN:
+    STIJLEN.append((_s, _n, [pagina(NG.sam_beeld(lambda t, e=e: NG.gezicht(t, _s, e))) for e in EXPS]))
+EIGEN_MOND = ['kaomoji'] + [_s for _s, _ in NG.STIJLEN]
+SYM_FRAMES = {'hart': 4, 'laden': 8, 'praten': 8, 'luisteren': 10, 'denken': 3, 'batterij': 5, 'muziek': 2, 'idee': 2, 'wifi': 4,
+              'zon': 8, 'regen': 4, 'klok': 8, 'duizelig': 8, 'downloaden': 4}
+SYM = [(n, [pagina(NG.sam_beeld(lambda t, n=n, f=f: NG.symbool(t, n, f))) for f in range(SYM_FRAMES.get(n, 1))]) for n in NG.SYMBOLEN]
+SL = ['// SAM - symboolschermen (hart, laden, praten ...). Gemaakt met gereedschap/maak_ogen_stijlen.py + maak_nieuwe_gezichtjes.py.',
+      '#pragma once', '#include <stdint.h>', '#include <pgmspace.h>',
+      'static const int AANTAL_SYMBOLEN = %d;' % len(SYM),
+      'static const char *SYMBOOL_NAAM[] = {%s};' % ', '.join('"%s"' % n for n, _ in SYM)]
+start, st = [], 0
+for n, fr in SYM: start.append(st); st += len(fr)
+SL.append('static const uint16_t SYMBOOL_START[] = {%s};' % ', '.join(map(str, start)))
+SL.append('static const uint8_t SYMBOOL_AANTAL[] = {%s};' % ', '.join(str(len(fr)) for _, fr in SYM))
+SL.append('static const uint8_t SYMBOOL_BEELD[%d][1024] PROGMEM = {' % st)
+for _, fr in SYM:
+    for b in fr: SL.append('  {' + ','.join(str(x) for x in b) + '},')
+SL.append('};')
+open(UIT_SYM, 'w').write(chr(10).join(SL) + chr(10))
+
 # ---------------------------------------------------------------- mondjes (losse laag, 40 x 14, voor elke stijl behalve kaomoji)
 MW, MH = 40, 14
 def mondjes():
@@ -325,7 +354,8 @@ L = ['// SAM - oogstijlen: 7 uit SAM Studio (eyes.js, door de Studio zelf geteke
      'static const char *STIJL_UITDR[] = {%s};' % ', '.join('"%s"' % e for e in EXPS),
      'static const char *STIJL_ID[] = {"soft", %s};' % ', '.join('"%s"' % s for s, _, _ in STIJLEN),
      'static const char *STIJL_NAAM[] = {"SAM", %s};' % ', '.join('"%s"' % n for _, n, _ in STIJLEN),
-     'static const int AANTAL_STIJLEN = %d;' % (len(STIJLEN) + 1)]
+     'static const int AANTAL_STIJLEN = %d;' % (len(STIJLEN) + 1),
+     'static const bool STIJL_EIGEN_MOND[] = {false, %s};' % ', '.join('true' if s in EIGEN_MOND else 'false' for s, _, _ in STIJLEN)]
 for s, _, fr in STIJLEN:
     L.append('static const uint8_t STIJL_%s[%d][1024] PROGMEM = {' % (s.upper(), len(fr)))
     for b in fr: L.append('  {' + ','.join(str(x) for x in b) + '},')
