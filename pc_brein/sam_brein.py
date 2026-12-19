@@ -230,7 +230,53 @@ def _snelle_spraak(tekst, stem):
         return None
 
 
+STEM_CACHE = os.path.join(HIER, "stem_cache")
+
+
+def gemini_spraak(tekst):
+    """19-12: dezelfde stem als in de Gemini Live-gesprekken (Marco: één stem). Gemaakt met gemini-3.8-flash-lite-tts
+    (± $0,0015 per 10 s), en bewaard in stem_cache/: een zin die al eens gezegd is, kost daarna niets en staat meteen klaar.
+    None als het niet lukt (dan de Windows-stem)."""
+    import hashlib, base64, re
+    inst, ai = X.get("inst", {}), X.get("ai")
+    if not inst.get("gemini_stem", True) or not ai:
+        return None
+    naam = inst.get("live_stem", "Puck")
+    w = os.path.join(STEM_CACHE, hashlib.md5((naam + "|" + tekst).encode("utf-8")).hexdigest() + ".wav")
+    if os.path.exists(w):
+        return w
+    if not ai.beschikbaar()[0]:
+        return None
+    model = inst.get("tts_model", "gemini-3.8-flash-lite-tts")
+    body = {"contents": [{"parts": [{"text": tekst}]}],
+            "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {
+                "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": naam}}, "languageCode": "nl-NL"}}}
+    req = urllib.request.Request(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                                 data=json.dumps(body).encode(), method="POST",
+                                 headers={"Content-Type": "application/json", "x-goog-api-key": ai.sleutel()})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            d = json.loads(r.read())
+        deel = next(p["inlineData"] for p in d["candidates"][0]["content"]["parts"] if "inlineData" in p)
+        pcm = base64.b64decode(deel["data"])
+        rate = int(re.search(r"rate=(\d+)", deel.get("mimeType", "")).group(1)) if "rate=" in deel.get("mimeType", "") else 24000
+    except Exception as e:
+        print("  (Gemini-stem mislukt, dan de Windows-stem:", str(e)[:120], ")")
+        return None
+    os.makedirs(STEM_CACHE, exist_ok=True)
+    with wave.open(w, "wb") as f:
+        f.setnchannels(1); f.setsampwidth(2); f.setframerate(rate); f.writeframes(pcm)
+    ai._boek(len(pcm) / (rate * 2) / 10 * 0.0015)
+    return w
+
+
 def maak_spraak(tekst, stem):
+    try:
+        w = gemini_spraak(tekst)
+        if w:
+            return w
+    except Exception as e:
+        print("  (Gemini-stem mislukt:", e, ")")
     try:
         w = _snelle_spraak(tekst, stem)
         if w:
@@ -874,6 +920,18 @@ def main():
     print("Gesprekken:", "Gemini Live (" + gesprek_mod.MODEL + "), uit zichzelf praten " + ("aan" if inst.get("initiatief", True) else "uit")
           if X["gesprek"].aan() else "zonder Live (geen sleutel, budget op, of live=false)")
     threading.Thread(target=lambda: maak_spraak("Hoi.", inst["stem"]), daemon=True).start()   # stem alvast opwarmen
+
+    def stem_vooraf():                   # 19-12: vaste antwoorden alvast in de Gemini-stem maken (eenmalig, daarna uit stem_cache)
+        import ai as _ai
+        zinnen = []
+        for _, (_, a) in list(COMMANDO.items()):
+            zinnen += a if isinstance(a, list) else ([a] if a else [])
+        nieuw = 0
+        for z in dict.fromkeys(_ai.voor_de_stem(z) for z in zinnen):
+            if z and gemini_spraak(z):
+                nieuw += 1
+        print(f"  (Gemini-stem: {nieuw} vaste zinnen klaar)")
+    threading.Thread(target=stem_vooraf, daemon=True).start()
     print("SAM:", "versie " + str(robot.status().get("versie")) if robot.status() else "niet bereikbaar (geen probleem met --pc-mic)")
     print('Zeg "Hé Sam" en daarna een commando. Stoppen: Ctrl+C.\n')
     wakker_tot = 0.0
@@ -997,7 +1055,7 @@ def main():
             continue
         vast = zoek_commando(tekst) if tekst else None
         vast = vast if vast and past_goed(tekst) else None
-        lokaal = (vast and not COMMANDO[vast][0].startswith("uitdr:")) or (tekst and set(tekst.split()) & {"timer", "wekker", "youtube", "weer", "regen"})
+        lokaal = (vast and COMMANDO[vast][0].split(":")[0] not in ("uitdr", "tijd", "dag")) or (tekst and set(tekst.split()) & {"timer", "wekker", "youtube", "weer", "regen"})
         if G and G.aan() and not lokaal:          # 18-12: praatje of iets onbekends: Gemini Live neemt het over
             G.start(geluid=stuk, reden=tekst or "onbekende zin")
             continue
