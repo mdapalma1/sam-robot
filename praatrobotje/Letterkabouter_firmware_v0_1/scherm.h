@@ -104,7 +104,7 @@ class RondScherm {
     uitbreiderOk = schrijfTca(0x03, 0x00) && schrijfTca(0x01, exioUit);
     exio(EXIO_BIT_LCD_RST, false); delay(10);
     exio(EXIO_BIT_LCD_RST, true); delay(50);
-    ledcAttach(PIN_LCD_BL, 5000, 13);
+    ledcAttach(PIN_LCD_BL, 4000, 13);              // 19-12: 5000 Hz x 13 bit past niet op de 40 MHz-klok, scherm bleef zwart
     ledcWrite(PIN_LCD_BL, 0);
 
     vrij = xSemaphoreCreateCounting(2, 2);
