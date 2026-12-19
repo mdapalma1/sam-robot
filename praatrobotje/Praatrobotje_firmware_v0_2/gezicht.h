@@ -10,7 +10,10 @@
 #include "scherm.h"
 #include "ogen_rond.h"   // de 12 getekende oogstijlen van SAM (gereedschap/maak_ogen_rond.py)
 #include "gezichtjes_nieuw.h"   // 19-12: 4 nieuwe stijlen met mondje + 21 symboolschermen (gereedschap/maak_gezichtjes_nieuw.py)
-static const int AANTAL_STIJLEN = AANTAL_BEELDSTIJLEN + AANTAL_NIEUWE_STIJLEN;   // zonder stijl 0 (SAM)
+static const int AANTAL_EXTRA_STIJLEN = 3;   // 19-12: KAIROS-oog, Knight Rider, twee grote ogen (getekend, hele scherm)
+static const char *EXTRA_STIJL_NAAM[] = {"KAIROS", "Knight Rider", "Grote ogen"};
+static const int EERSTE_EXTRA = AANTAL_BEELDSTIJLEN + AANTAL_NIEUWE_STIJLEN + 1;   // stijlnummer van KAIROS
+static const int AANTAL_STIJLEN = AANTAL_BEELDSTIJLEN + AANTAL_NIEUWE_STIJLEN + AANTAL_EXTRA_STIJLEN;   // zonder stijl 0 (SAM)
 
 // ---------------------------------------------------------------- vormen (ongewijzigd uit SAM)
 struct OogVorm { float w, h, r, y, slope, lid, smile, heart; };
@@ -120,7 +123,7 @@ class Ogen {
     if (stijl > 0) knipper();        // bij de getekende stijlen wisselt het beeld achter een knipper
   }
   void zetStijl(int s) { s = constrain(s, 0, AANTAL_STIJLEN); if (s != stijl) { stijl = s; knipper(); } }
-  static const char *stijlNaam(int s) { return s == 0 ? "SAM" : s <= AANTAL_BEELDSTIJLEN ? BEELDSTIJL_NAAM[s - 1] : NIEUWE_STIJL_NAAM[s - 1 - AANTAL_BEELDSTIJLEN]; }
+  static const char *stijlNaam(int s) { return s == 0 ? "SAM" : s <= AANTAL_BEELDSTIJLEN ? BEELDSTIJL_NAAM[s - 1] : s < EERSTE_EXTRA ? NIEUWE_STIJL_NAAM[s - 1 - AANTAL_BEELDSTIJLEN] : EXTRA_STIJL_NAAM[s - EERSTE_EXTRA]; }
   // 19-12: symboolscherm (hart, laden, praten, luisteren ...) in plaats van het gezicht; ms = 0: blijft staan
   int symbool = -1;
   uint32_t symboolTot = 0, symboolStart = 0;
@@ -145,6 +148,11 @@ class Ogen {
     const Thema &th = THEMAS[thema];
     if (symboolTot && nu >= symboolTot) { symbool = -1; symboolTot = 0; }
     if (symbool >= 0) { tekenSymbool(nu); return; }
+    if (stijl >= EERSTE_EXTRA) {
+      int x = stijl - EERSTE_EXTRA;
+      if (x == 0) tekenKairos(blink, nu); else if (x == 1) tekenKitt(nu); else { tekenGroot(blink, nu, th); tekenZzz(nu, th); }
+      return;
+    }
     if (stijl > 0) { tekenStijl(blink, nu, th); tekenVersiering(nu, th); tekenZzz(nu, th); return; }
     Gezicht g = huidige();
     float puls = uitdrukking == "praten" ? 1.0f + 0.05f * sinf(nu * 0.025f) : 1.0f;
@@ -328,6 +336,166 @@ class Ogen {
         int x = (int)(180 + rr * c), y = (int)(180 + rr * sn);
         if (x >= 0 && x < SCHERM_B && y >= 0 && y < SCHERM_H) buf[y * SCHERM_B + x] = k;
       }
+    }
+  }
+
+  // ---- 19-12: drie getekende stijlen voor het hele ronde scherm ----
+  uint16_t *kairosGloed = nullptr;
+  uint32_t kairosSleutel = 0xFFFFFFFF;
+  float praatWaarde(uint32_t nu) const { return praatNiveau >= 0 ? constrain(praatNiveau, 0.0f, 1.0f) : .5f + .45f * sinf(nu * .021f) * sinf(nu * .0067f); }
+  void vul(uint16_t k) { uint16_t *b = scherm.doek->buf; for (int i = 0; i < SCHERM_B * SCHERM_H; i++) b[i] = k; }
+  // gevulde ellips met zachte zijkanten; dekking 0..256
+  void schijf(float cx, float cy, float rx, float ry, uint16_t k, int dekking = 256) {
+    if (rx < .5f || ry < .5f) return;
+    uint16_t *buf = scherm.doek->buf;
+    int y0 = max(0, (int)(cy - ry - 1)), y1 = min(SCHERM_H - 1, (int)(cy + ry + 1));
+    for (int y = y0; y <= y1; y++) {
+      float dy = (y + .5f - cy) / ry;
+      if (fabsf(dy) >= 1) continue;
+      float hw = rx * sqrtf(1 - dy * dy), xa = cx - hw, xb = cx + hw;
+      int x0 = max(0, (int)floorf(xa)), x1 = min(SCHERM_B - 1, (int)ceilf(xb));
+      uint16_t *rij = buf + y * SCHERM_B;
+      for (int x = x0; x <= x1; x++) {
+        float c = fminf(fminf(x + 1 - xa, xb - x), 1.0f);
+        if (c <= 0) continue;
+        int a = (int)(c * dekking);
+        rij[x] = a >= 256 ? k : meng(rij[x], k, a);
+      }
+    }
+  }
+  // boog langs een cirkel (graden, 0 = rechts, met de klok mee); streep = om de zoveel graden een gat
+  void boogLijn(float cx, float cy, float r, float dikte, uint16_t k, float van, float graden, float streep = 0, int dekking = 256) {
+    uint16_t *buf = scherm.doek->buf;
+    float stap = 40.0f / r;
+    for (float g = 0; g < graden; g += stap) {
+      if (streep > 0 && ((int)(g / streep) & 1)) continue;
+      float h = (van + g) * PI / 180, c = cosf(h), sn = sinf(h);
+      for (float rr = r - dikte / 2; rr <= r + dikte / 2; rr += .7f) {
+        int x = (int)(cx + rr * c), y = (int)(cy + rr * sn);
+        if (x < 0 || x >= SCHERM_B || y < 0 || y >= SCHERM_H) continue;
+        uint16_t &p = buf[y * SCHERM_B + x];
+        p = dekking >= 256 ? k : meng(p, k, dekking);
+      }
+    }
+  }
+  void straal(float cx, float cy, float hoek, float r0, float r1, float dikte, uint16_t k, int dekking = 256) {
+    float h = hoek * PI / 180, c = cosf(h), sn = sinf(h);
+    uint16_t *buf = scherm.doek->buf;
+    for (float r = r0; r <= r1; r += .7f)
+      for (float d = -dikte / 2; d <= dikte / 2; d += .7f) {
+        int x = (int)(cx + r * c - d * sn), y = (int)(cy + r * sn + d * c);
+        if (x < 0 || x >= SCHERM_B || y < 0 || y >= SCHERM_H) continue;
+        uint16_t &p = buf[y * SCHERM_B + x];
+        p = dekking >= 256 ? k : meng(p, k, dekking);
+      }
+  }
+
+  // KAIROS-oog (zoals in het KAIROS-dashboard): gloed, draaiende ringen met streepjes, donkere lens, lamellen, pupil
+  void tekenKairos(float blink, uint32_t nu) {
+    String e = uitdrukking;
+    bool boos = e == "boos", lief = e == "liefdevol", slaap = zzz || e == "slapen" || e == "slapend";
+    uint16_t blauw = boos ? rgb(0xff, 0x50, 0x46) : lief ? rgb(0xff, 0x6a, 0xa8) : rgb(0x50, 0xa8, 0xde);
+    uint16_t licht = boos ? rgb(0xff, 0xb4, 0xa8) : lief ? rgb(0xff, 0xc8, 0xe0) : rgb(0xbf, 0xe8, 0xff);
+    float cx = 180 + kijkX * 8, cy = 180 + (kijkY + adem) * 8;
+    int fel = slaap ? 90 : 256;
+    uint32_t sleutel = ((uint32_t)blauw << 1) | (slaap ? 1 : 0);                                // gloed: een keer uitrekenen per kleur
+    if (!kairosGloed) kairosGloed = (uint16_t *)heap_caps_malloc(SCHERM_B * SCHERM_H * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (kairosGloed && kairosSleutel != sleutel) {
+      vul(0);
+      for (int r = 175; r > 50; r -= 5) schijf(180, 180, r, r, blauw, slaap ? 3 : 6);
+      memcpy(kairosGloed, scherm.doek->buf, SCHERM_B * SCHERM_H * 2);
+      kairosSleutel = sleutel;
+    }
+    if (kairosGloed) memcpy(scherm.doek->buf, kairosGloed, SCHERM_B * SCHERM_H * 2); else vul(0);
+    float snel = e == "luisteren" ? 3.0f : (e == "denken" || e == "geconcentreerd") ? 2.2f : boos ? 2.5f : 1.0f;
+    float t = nu / 1000.0f * snel;
+    boogLijn(cx, cy, 160, 1.6f, blauw, 0, 360, 0, fel * 3 / 4);                               // buitenring
+    for (int i = 0; i < 72; i++) straal(cx, cy, i * 5 + t * 6, i % 6 ? 151 : 145, 156, i % 6 ? 1.2f : 2.2f, blauw, fel * 3 / 4);
+    boogLijn(cx, cy, 128, 2.2f, blauw, -t * 15, 360, 7, fel * 7 / 8);                          // middelste ring, gestreept
+    boogLijn(cx, cy, 98, 3.4f, licht, t * 28, 250, 0, fel);                                    // binnenste boog
+    boogLijn(cx, cy, 98, 3.4f, blauw, t * 28 + 250, 110, 0, fel / 3);
+    float puls = e == "praten" ? 1 + .1f * praatWaarde(nu) : 1;
+    float lens = 60 * puls, f = fmaxf(.08f, 1 - blink);
+    schijf(cx, cy, lens + 4, (lens + 4) * f, blauw, fel);                                      // lensrand
+    schijf(cx, cy, lens, lens * f, rgb(0x02, 0x05, 0x0a));
+    schijf(cx, cy, lens * .72f, lens * .72f * f, rgb(0x0b, 0x1a, 0x26));
+    if (f > .5f) {
+      for (int i = 0; i < 6; i++) straal(cx, cy, i * 60 + t * 22, 14, lens * .88f, 1.6f, blauw, fel / 3);   // lamellen
+      float p = (e == "verrast" ? 14 : e == "luisteren" ? 12 : 9) * puls;
+      schijf(cx, cy, p + 3, p + 3, blauw, fel / 2);
+      schijf(cx, cy, p, p, licht, fel);                                                         // pupil
+    }
+  }
+
+  // Knight Rider: rode scanner die heen en weer loopt; tijdens praten de drie stemkolommen
+  void tekenKitt(uint32_t nu) {
+    vul(0);
+    String e = uitdrukking;
+    Doek &d = *scherm.doek;
+    uint16_t rood = rgb(255, 24, 12), donker = rgb(46, 4, 2);
+    if (e == "praten") {
+      float n = praatWaarde(nu);
+      const int kx[3] = {112, 180, 248};
+      const float kh[3] = {.65f, 1.0f, .65f};
+      for (int k = 0; k < 3; k++) {
+        int aan = (int)(n * kh[k] * 7 + .5f);
+        for (int s = -7; s <= 7; s++) {
+          int y = 180 + s * 15;
+          d.fillRect(kx[k] - 22, y - 5, 44, 10, abs(s) <= aan ? rood : donker);
+        }
+      }
+      return;
+    }
+    bool slaap = zzz || e == "slapen" || e == "slapend";
+    float per = (e == "luisteren" || e == "denken" || e == "geconcentreerd") ? 900 : e == "boos" ? 650 : slaap ? 4000 : 1500;
+    float p = fmodf(nu / per, 2.0f), pos = (p < 1 ? p : 2 - p) * 7;
+    int y = 180 + (int)((kijkY + adem) * 6);
+    d.fillRoundRect(22, y - 26, 316, 52, 10, rgb(14, 14, 16));
+    for (int i = 0; i < 8; i++) {
+      float af = fabsf(pos - i), h = expf(-af * af * .9f) + .55f * expf(-af * 1.1f);
+      if (slaap) h *= .35f;
+      uint16_t k = meng(donker, rood, (int)(constrain(h, 0.0f, 1.0f) * 256));
+      d.fillRoundRect(30 + i * 38, y - 18, 34, 36, 4, k);
+    }
+  }
+
+  // twee grote ogen, bijna het hele scherm: wit oog, gekleurde iris, zwarte pupil, glans, oogleden per stemming
+  void hartVorm(float cx, float cy, float r, uint16_t k) {
+    schijf(cx - r * .5f, cy - r * .25f, r * .55f, r * .55f, k); schijf(cx + r * .5f, cy - r * .25f, r * .55f, r * .55f, k);
+    scherm.doek->fillTriangle(cx - r * 1.02f, cy - r * .1f, cx + r * 1.02f, cy - r * .1f, cx, cy + r, k);
+  }
+  void tekenGroot(float blink, uint32_t nu, const Thema &th) {
+    String e = uitdrukking;
+    Doek &d = *scherm.doek;
+    uint16_t lid = meng(th.binnen, th.buiten, 90), wit = rgb(250, 250, 250);
+    float f = fmaxf(.05f, 1 - blink);
+    float cx = 180 + kijkX * 10, cy = 166 + (kijkY + adem) * 10;
+    for (int k = -1; k <= 1; k += 2) {
+      float ox = cx + k * 80, rx = 72, ry = 96;
+      if (e == "blij" || e == "verlegen" || (e == "knipoog" && k > 0)) { boogLijn(ox, cy + 44, 62, 18, th.oog, 205, 130); continue; }
+      if (e == "slapen" || e == "slapend" || zzz) { boogLijn(ox, cy - 40, 62, 14, th.oog, 25, 130); continue; }
+      if (e == "liefdevol") { hartVorm(ox, cy, 70, th.hart); continue; }
+      if (e == "verrast") { rx *= 1.06f; ry *= 1.06f; }
+      schijf(ox, cy, rx, ry * f, wit);
+      if (f > .35f) {
+        float ix = ox + kijkX * 26, iy = cy + kijkY * 30;
+        float ir = e == "verrast" ? 34 : 40, pr = e == "verrast" ? 13 : e == "luisteren" ? 24 : 20;
+        schijf(ix, iy, ir, ir * f, th.oog);
+        schijf(ix, iy, pr, pr * f, rgb(8, 10, 14));
+        schijf(ix - 13, iy - 15 * f, 9, 9 * f, wit);
+        schijf(ix + 12, iy + 12 * f, 4, 4 * f, wit);
+      }
+      float top = cy - ry - 4;                                                    // oogleden in de achtergrondkleur
+      if (e == "boos") d.fillTriangle(ox - rx - 4, top, ox + rx + 4, top, k < 0 ? ox + rx + 4 : ox - rx - 4, cy - ry * .15f, lid);
+      else if (e == "verdrietig" || e == "bezorgd") d.fillTriangle(ox - rx - 4, top, ox + rx + 4, top, k < 0 ? ox - rx - 4 : ox + rx + 4, cy - ry * (e == "verdrietig" ? .2f : .45f), lid);
+      else if (e == "slaperig" || e == "teleurgesteld" || e == "geconcentreerd" || (e == "sceptisch" && k > 0)) {
+        float deel = e == "slaperig" ? .95f : e == "teleurgesteld" ? .7f : .5f;
+        d.fillRect(ox - rx - 4, top, 2 * rx + 8, ry * 2 * deel * .6f + 4, lid);
+      }
+    }
+    if (e == "praten" && mond) {
+      float n = praatWaarde(nu);
+      schijf(180 + kijkX * 6, 300, 26, 3 + 16 * n, rgb(8, 10, 14));
     }
   }
 

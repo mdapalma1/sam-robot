@@ -1,4 +1,4 @@
-// Praatrobotje firmware v0.2 (17-12-2026; 19-12: getest op het bordje, achtergrondlicht 4000 Hz, 4 nieuwe gezichtsstijlen + 21 symboolschermen via /api/symbool).
+// Praatrobotje firmware v0.2 (17-12-2026; 19-12: getest op het bordje, achtergrondlicht 4000 Hz, 4 nieuwe gezichtsstijlen + 21 symboolschermen via /api/symbool, KAIROS-oog, Knight Rider, grote ogen).
 // Nieuw in 0.2 (voor het praatrobot-brein op de pc, zelfde opzet als SAM v2):
 //   - ogen ademen (instelling ademen=0/1) en plaatjes over de ogen (hart, ader, zweet, duizelig, blos, denken, wereld;
 //     vanzelf bij sommige uitdrukkingen, of /api/uitdrukking?n=..&v=hart&vms=3000)
