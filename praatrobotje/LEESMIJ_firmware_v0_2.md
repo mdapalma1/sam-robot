@@ -25,6 +25,6 @@ Firmware v0.2 hoort bij het **praatrobot-brein** (`..\praatrobot-brein`). Versie
 
 ## Nieuwe gezichtjes (19/20-12, op het bordje gezet)
 - Stijlen 13-16: **Scherm, Glimmer, Pixelbot, Bril** (ontwerp SAM, heel gezicht met mondje, kleur per uitdrukking). Gemaakt met `gereedschap\maak_gezichtjes_nieuw.py` -> `gezichtjes_nieuw.h`.
-- Stijlen 17-20, in de firmware getekend over het hele scherm: **KAIROS** (oog uit het KAIROS-dashboard), **Knight Rider** (scanner; bij praten drie stemkolommen), **Grote ogen**, **Vuuroog** (amandeloog van vuur met smalle pupil en flakkerende vlammen; rood als hij boos is, roze bij liefdevol).
+- Stijlen 17-20, in de firmware getekend over het hele scherm: **KAIROS** (oog uit het KAIROS-dashboard), **Knight Rider** (scanner; bij praten drie stemkolommen), **Grote ogen**, **Vuuroog** (vlammen als in een haard over het hele scherm, met een iris en smalle pupil erin; roder als hij boos is, roze bij liefdevol, laag smeulend als hij slaapt, hoger vuur als hij praat).
 - **Plaatjes**: `/api/symbool?n=<naam>&ms=<ms>` (ms=0 blijft staan, n=uit = weg); 21 stuks, zie `symbolen` in `/api/status`. Knoppen op de bedieningspagina onder "Plaatjes".
 - Na een eerste keer via USB: alleen het programma flashen op 0x10000 (`*.ino.bin`), dan blijven wifi en instellingen bewaard. Het `_eerste_keer_via_usb.bin` wist alles.

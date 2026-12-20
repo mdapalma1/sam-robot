@@ -461,75 +461,73 @@ class Ogen {
     }
   }
 
-  // 20-12: vuuroog: amandelvormig oog van vuur met een smalle, rechtopstaande pupil en flakkerende vlammen
-  uint16_t *vuurBeeld = nullptr;
-  uint32_t vuurSleutel = 0xFFFFFFFF;
-  uint8_t vuurRand[72];                                   // afstand midden-lensrand per 5 graden
-  static uint16_t vuurKleur(float q, float s, int soort) {   // q 0 (midden) .. 1 (rand); soort 0 gewoon, 1 boos, 2 lief
-    static const float st[5] = {0, .22f, .5f, .8f, 1.0f};
-    static const uint8_t ck[5][3] = {{255, 246, 200}, {255, 214, 90}, {255, 130, 16}, {205, 36, 0}, {110, 10, 0}};
-    int i = 0; while (i < 3 && q > st[i + 1]) i++;
-    float t = constrain((q - st[i]) / (st[i + 1] - st[i]), 0.0f, 1.0f);
-    float c[3];
-    for (int k = 0; k < 3; k++) c[k] = (ck[i][k] + (ck[i + 1][k] - ck[i][k]) * t) * s;
-    if (soort == 1) { c[1] *= .55f; c[2] *= .55f; }                     // boos: roder
-    if (soort == 2) { c[2] = fminf(255, c[2] + c[0] * .55f); c[1] *= .8f; }   // lief: roze gloed
-    return rgb((uint8_t)fminf(255, c[0]), (uint8_t)fminf(255, c[1]), (uint8_t)fminf(255, c[2]));
+  // 20-12: vuuroog: vlammen zoals in een haard over het hele scherm, met een iris en smalle pupil erin.
+  // Het vuur is bewegende ruis (120 x 120 vakjes van 3 px) die omhoog stroomt; onderaan het heetst.
+  static const int VN = 120;
+  uint8_t vuurRuis[64 * 64];
+  uint16_t vuurPalet[64];
+  int vuurPaletSoort = -1;
+  bool vuurKlaar = false;
+  float ruis2(float x, float y) {
+    int xi = (int)floorf(x), yi = (int)floorf(y);
+    float fx = x - xi, fy = y - yi;
+    fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+    float a = vuurRuis[(yi & 63) * 64 + (xi & 63)], b = vuurRuis[(yi & 63) * 64 + ((xi + 1) & 63)];
+    float c = vuurRuis[((yi + 1) & 63) * 64 + (xi & 63)], d = vuurRuis[((yi + 1) & 63) * 64 + ((xi + 1) & 63)];
+    return (a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy) / 255.0f;
+  }
+  void maakVuurPalet(int soort) {                          // 0 gewoon, 1 boos (roder), 2 lief (roze)
+    static const uint8_t st[7] = {0, 10, 24, 36, 48, 58, 63};
+    static const uint8_t ck[7][3] = {{0, 0, 0}, {60, 4, 0}, {170, 20, 0}, {240, 80, 0}, {255, 170, 20}, {255, 230, 110}, {255, 250, 210}};
+    for (int i = 0; i < 64; i++) {
+      int j = 0; while (j < 5 && i > st[j + 1]) j++;
+      float t = (float)(i - st[j]) / (st[j + 1] - st[j]);
+      float c[3];
+      for (int k = 0; k < 3; k++) c[k] = ck[j][k] + (ck[j + 1][k] - ck[j][k]) * t;
+      if (soort == 1) { c[1] *= .45f; c[2] *= .3f; }
+      if (soort == 2) { c[2] = fminf(255, c[2] + c[0] * .6f); c[1] *= .75f; }
+      vuurPalet[i] = rgb((uint8_t)c[0], (uint8_t)c[1], (uint8_t)c[2]);
+    }
+    vuurPaletSoort = soort;
   }
   void tekenVuur(float blink, uint32_t nu) {
-    const float LX = 150, LY = 80;
     String e = uitdrukking;
     bool boos = e == "boos", lief = e == "liefdevol", slaap = zzz || e == "slapen" || e == "slapend";
+    if (!vuurKlaar) { uint32_t z = 12345; for (int i = 0; i < 64 * 64; i++) { z = z * 1103515245u + 12345u; vuurRuis[i] = z >> 24; } vuurKlaar = true; }
     int soort = boos ? 1 : lief ? 2 : 0;
-    uint32_t sleutel = (uint32_t)soort;
-    if (!vuurBeeld) vuurBeeld = (uint16_t *)heap_caps_malloc(SCHERM_B * SCHERM_H * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    if (vuurBeeld && vuurSleutel != sleutel) {             // het oog zelf: een keer uitrekenen per kleur
-      for (int y = 0; y < SCHERM_H; y++)
-        for (int x = 0; x < SCHERM_B; x++) {
-          float dx = x + .5f - 180, dy = y + .5f - 180, xp = dx / LX, yp = dy / LY, h = 1 - xp * xp;
-          uint16_t k = 0;
-          if (dx * dx + dy * dy < 179.0f * 179.0f) {
-            if (h > 0 && fabsf(yp) < h) {
-              float t = fabsf(yp) / h, q = fminf(1.0f, sqrtf(xp * xp * .8f + t * t * .9f));
-              k = vuurKleur(q, .84f + .16f * sinf(atan2f(dy, dx) * 46 + q * 9), soort);
-            } else {
-              float d = h > 0 ? (fabsf(yp) - h) * LY : (fabsf(xp) - 1) * LX + fabsf(yp) * LY;
-              float g = expf(-d / 22) * .75f;
-              k = soort == 2 ? rgb(200 * g, 30 * g, 120 * g) : rgb(200 * g, (boos ? 10 : 28) * g, 0);
-            }
-          }
-          vuurBeeld[y * SCHERM_B + x] = k;
-        }
-      for (int i = 0; i < 72; i++) {
-        float c = cosf(i * 5 * PI / 180), sn = sinf(i * 5 * PI / 180);
-        int r = 0;
-        while (r < 175) { float xp = r * c / LX, yp = r * sn / LY; if (!(1 - xp * xp > 0 && fabsf(yp) < 1 - xp * xp)) break; r++; }
-        vuurRand[i] = r;
-      }
-      vuurSleutel = sleutel;
-    }
-    if (vuurBeeld) memcpy(scherm.doek->buf, vuurBeeld, SCHERM_B * SCHERM_H * 2); else vul(0);
+    if (vuurPaletSoort != soort) maakVuurPalet(soort);
     float praat = e == "praten" ? praatWaarde(nu) : 0;
-    float snel = boos ? 1.8f : (e == "luisteren" || e == "denken") ? 1.4f : slaap ? .4f : 1.0f;
-    uint16_t vlam = soort == 2 ? rgb(255, 110, 190) : rgb(255, boos ? 70 : 120, 10), vlamRood = rgb(220, 30, 0);
-    int fel = slaap ? 70 : 256;
-    for (int i = 0; i < 72; i++) {                         // flakkerende vlammen langs de rand
-      float fl = .5f + .5f * sinf(nu * .011f * snel + i * 2.3f) * sinf(nu * .0043f * snel + i * 1.7f);
-      float r0 = vuurRand[i], L = (slaap ? 4 : 8) + 22 * fl + 18 * praat + (boos ? 8 : 0);
-      straal(180, 180, i * 5, r0 - 2, r0 + L * .55f, 4.5f, vlam, fel * 128 / 256);
-      straal(180, 180, i * 5, r0 + L * .45f, r0 + L, 3.0f, vlamRood, fel * 90 / 256);
+    float snel = boos ? 1.5f : slaap ? .45f : 1.0f;
+    float hoogte = slaap ? .6f : boos ? 1.12f : 1.0f + .25f * praat;
+    float sterk = slaap ? .7f : boos ? 1.15f : 1.0f;
+    float t = nu / 1000.0f * snel;
+    uint16_t *buf = scherm.doek->buf;
+    for (int y = 0; y < VN; y++) {
+      float v = (float)y / VN;
+      for (int x = 0; x < VN; x++) {
+        float n = ruis2(x * .09f, y * .045f + t * 1.6f) * .65f + ruis2(x * .2f + 7, y * .1f + t * 3.1f) * .35f;
+        float zij = fabsf((float)x / VN - .5f) * 2;
+        float heat = (v * 1.35f * hoogte - .25f) + (n - .5f) * 1.25f * sterk - zij * zij * zij * .25f;
+        int i = (int)(heat * 63); i = i < 0 ? 0 : i > 63 ? 63 : i;
+        uint16_t k = vuurPalet[i];
+        uint16_t *p = buf + (y * 3) * SCHERM_B + x * 3;
+        p[0] = p[1] = p[2] = k; p[SCHERM_B] = p[SCHERM_B + 1] = p[SCHERM_B + 2] = k; p[2 * SCHERM_B] = p[2 * SCHERM_B + 1] = p[2 * SCHERM_B + 2] = k;
+      }
     }
-    float pw = boos ? 5 : (e == "verrast" || e == "luisteren") ? 12 : e == "nieuwsgierig" ? 9 : 7;
-    pw *= 1 + .35f * praat;
-    float px = 180 + nx() * 58, py = 180 + ny() * 20 + adem * 3;
-    schijf(px, py, pw + 9, 70, soort == 2 ? rgb(255, 80, 170) : rgb(255, 90, 0), fel * 140 / 256);   // gloed rond de pupil
-    schijf(px, py, pw, 62, rgb(6, 0, 0));                                                              // pupil
-    float f = slaap ? .18f : fmaxf(.06f, 1 - blink);
-    if (f < .98f) {                                        // knipperen: oogleden van boven en onder
-      Doek &d = *scherm.doek;
-      int bo = 180 - (int)(86 * f), on = 180 + (int)(86 * f);
-      d.fillRect(0, 0, SCHERM_B, max(0, bo), 0);
-      d.fillRect(0, on, SCHERM_B, SCHERM_H - on, 0);
+    // de iris in het vuur
+    float f = slaap ? .14f : fmaxf(.06f, 1 - blink);
+    float ix = 180 + nx() * 70, iy = 168 + ny() * 40 + adem * 3;
+    uint16_t buiten = lief ? rgb(235, 60, 150) : boos ? rgb(220, 30, 0) : rgb(235, 80, 0);
+    uint16_t binnen = lief ? rgb(255, 170, 220) : boos ? rgb(255, 110, 40) : rgb(255, 215, 90);
+    schijf(ix, iy, 64, 64 * f, buiten, 90);                                     // zachte rand, loopt over in het vuur
+    schijf(ix, iy, 58, 58 * f, buiten, 210);
+    schijf(ix, iy, 42, 42 * f, binnen, 150);
+    schijf(ix, iy, 26, 26 * f, binnen, 110);
+    if (f > .3f) {
+      float pw = boos ? 5 : (e == "verrast" || e == "luisteren") ? 12 : e == "nieuwsgierig" ? 9 : 7;
+      pw *= 1 + .35f * praat;
+      schijf(ix, iy, pw + 7, 56 * f, rgb(120, 10, 0), 128);
+      schijf(ix, iy, pw, 50 * f, rgb(6, 0, 0));                                  // smalle pupil
     }
   }
 
