@@ -112,9 +112,9 @@ COMMANDO.update({
     "goedemorgen": ("uitdr:blij", ["Goedemorgen! Goed geslapen?", "Goedemorgen!"]), "goedemiddag": ("uitdr:blij", "Goedemiddag!"),
     "goedenavond": ("uitdr:blij", "Goedenavond!"), "welterusten": ("uitdr:slaperig", "Welterusten. Slaap lekker."),
     "doei": ("uitdr:verdrietig", ["Doei! Kom je straks terug?", "Dag! Tot zo."]), "tot straks": ("uitdr:blij", "Tot straks!"),
-    "je bent lief": ("uitdr:verlegen", ["Oh, dank je. Jij ook!", "Hihi. Daar word ik verlegen van."]),
-    "jij bent lief": ("uitdr:verlegen", ["Oh, dank je. Jij ook!", "Hihi. Daar word ik verlegen van."]),
-    "lief": ("uitdr:verlegen", "Hihi, dank je."), "braaf": ("uitdr:blij", "Dank je!"), "goed zo": ("uitdr:blij", "Dank je!"),
+    "je bent lief": ("uitdr:verlegen", ["Dank je. Jij bent zelf ook niet verkeerd.", "Hm, daar word ik stil van. Dank je."]),
+    "jij bent lief": ("uitdr:verlegen", ["Dank je. Jij bent zelf ook niet verkeerd.", "Hm, daar word ik stil van. Dank je."]),
+    "lief": ("uitdr:verlegen", "Dank je, dat hoor ik graag."), "braaf": ("uitdr:blij", "Dank je!"), "goed zo": ("uitdr:blij", "Dank je!"),
     "je bent mooi": ("uitdr:verlegen", "Echt? Ik heb mijn ogen extra gepoetst."), "je bent slim": ("uitdr:enthousiast", "Dank je! Ik leer elke dag."),
     "ik hou van jou": ("uitdr:liefdevol", ["Ik ook van jou!", "Ah. Mijn hart gaat sneller tikken. Of is dat mijn klok?"]),
     "je bent stom": ("uitdr:verdrietig", "Ah. Dat vind ik niet leuk."), "dank je": ("uitdr:verlegen", "Graag gedaan."),
@@ -245,7 +245,7 @@ def gemini_spraak(tekst):
     inst, ai = X.get("inst", {}), X.get("ai")
     if not inst.get("gemini_stem", True) or not ai:
         return None
-    naam = inst.get("live_stem", "Puck")
+    naam = inst.get("live_stem", "Charon")   # 20-12: volwassener dan Puck (Dani)
     w = os.path.join(STEM_CACHE, hashlib.md5((naam + "|" + tekst).encode("utf-8")).hexdigest() + ".wav")
     if os.path.exists(w):
         return w
@@ -907,6 +907,9 @@ def main():
         sys.exit(f"Spraakmodel niet gevonden: {model_pad}\nZie LEESMIJ.md (stap 2).")
     model = Model(model_pad)
     rec = KaldiRecognizer(model, RATE, json.dumps(GRAMMATICA, ensure_ascii=False))
+    rec_wek = KaldiRecognizer(model, RATE, json.dumps(["sam", "hé sam", "hoi sam", "hey sam", "[unk]"], ensure_ascii=False))
+    wek_tijd = 0.0                                  # 20-12: eigen herkenner die alleen "Sam" kent (zoals OpenUltron een eigen wekwoord heeft):
+                                                    #  de grote woordenlijst maakte van "Sam" vaak "zet" of liet het weg
     rec_vrij = KaldiRecognizer(model, RATE)       # vrij luisteren (zonder woordenlijst), alleen na "zoek op YouTube"
     robot = Robot(inst["robot"])
     bezig = threading.Lock()
@@ -966,7 +969,7 @@ def main():
             zin_geluid.clear(); spraak_stukken = 0; live_was_open = True
             continue
         if live_was_open:
-            live_was_open = False; rec.Reset(); wakker_tot = 0
+            live_was_open = False; rec.Reset(); rec_wek.Reset(); wakker_tot = 0
             X["gezichten"].actief()
         zin_geluid += blok
         if meter and meter.ok:
@@ -987,17 +990,25 @@ def main():
             continue
         if wakker_tot and time.time() > wakker_tot + 2:
             wakker_tot = 0; robot.uitdrukking("rust")   # niets gehoord na "Hé Sam"
+        if rec_wek.AcceptWaveform(blok):
+            if "sam" in json.loads(rec_wek.Result()).get("text", "").split():
+                wek_tijd = time.time()
         if not rec.AcceptWaveform(blok):
             if len(zin_geluid) > RATE * 2 * 20:
                 del zin_geluid[: -RATE * 2 * 15]
             continue
         ruw = json.loads(rec.Result()).get("text", "")
+        if "sam" in json.loads(rec_wek.FinalResult()).get("text", "").split():   # zelfde stuk geluid ook bij de Sam-herkenner afsluiten
+            wek_tijd = time.time()
         stuk = bytes(zin_geluid); zin_geluid.clear()
         was_spraak, spraak_stukken = spraak_stukken, 0
         if meter and meter.ok and ruw.strip() and was_spraak < 5:      # < 0,16 s echte stem: ruis of muziek
             print("  (genegeerd, geen stem gehoord:", ruw, ")")
             continue
         onbekend = "[unk]" in ruw
+        if not wakker_tot and time.time() - wek_tijd < 2.5 and "sam" not in ruw.split():
+            print("  (wekwoord-herkenner hoorde Sam)")
+            ruw = "sam " + ruw; wek_tijd = 0.0
         tekst = " ".join(ruw.replace("[unk]", " ").split())
         if not tekst and not (wakker_tot and onbekend):
             continue

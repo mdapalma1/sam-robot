@@ -67,7 +67,7 @@ class Grapjes:
     def kietel(self):
         self.effect("kietel")
         time.sleep(.4)
-        self.zeg(random.choice(["Hihihi, niet doen!", "Haha, stop, dat kietelt!", "Hihi! Ik ben kietelig!"]))
+        self.zeg(random.choice(["Hé, niet kietelen.", "Haha, dat kietelt. Hou op.", "Daar ben ik dus gevoelig, ja."]))
 
     def zonnebril(self):
         self.effect("zonnebril")
@@ -196,7 +196,7 @@ class Grapjes:
 
     def _kiekeboe_gevonden(self):
         self.robot.uitdrukking("enthousiast", 2500)
-        self.zeg(random.choice(["Kiekeboe! Daar ben je!", "Gevonden!", "Kiekeboe! Hihi."]))
+        self.zeg(random.choice(["Kiekeboe! Daar ben je!", "Gevonden!", "Kiekeboe. Ik zag je heus wel."]))
 
     def _verveling(self):
         self.zucht()
