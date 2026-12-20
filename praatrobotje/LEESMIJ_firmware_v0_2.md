@@ -22,3 +22,9 @@ Firmware v0.2 hoort bij het **praatrobot-brein** (`..\praatrobot-brein`). Versie
   - **Sinds 17-12 bouwt GitHub de firmware** (besluit Marco). Het gebeurt in de bestaande repo `mdapalma1/sam-robot` (**openbaar**), in een eigen map `praatrobotje/`, met een eigen workflow die bij elke push bouwt. De SAM-build blijft zoals hij was.
   - De bestanden staan onder Releases, bij **praatrobotje-firmware-nieuwste**: `*.ino.bin` voor `/update`, en `*_eerste_keer_via_usb.bin` voor de eerste keer via een webflasher.
   - Werkwijze: aanpassen in deze werkmap, dan de bronbestanden kopiëren naar `Downloads\SAM\SAM_actueel\software\praatrobotje\` en pushen.
+
+## Nieuwe gezichtjes (19/20-12, op het bordje gezet)
+- Stijlen 13-16: **Scherm, Glimmer, Pixelbot, Bril** (ontwerp SAM, heel gezicht met mondje, kleur per uitdrukking). Gemaakt met `gereedschap\maak_gezichtjes_nieuw.py` -> `gezichtjes_nieuw.h`.
+- Stijlen 17-20, in de firmware getekend over het hele scherm: **KAIROS** (oog uit het KAIROS-dashboard), **Knight Rider** (scanner; bij praten drie stemkolommen), **Grote ogen**, **Vuuroog** (amandeloog van vuur met smalle pupil en flakkerende vlammen; rood als hij boos is, roze bij liefdevol).
+- **Plaatjes**: `/api/symbool?n=<naam>&ms=<ms>` (ms=0 blijft staan, n=uit = weg); 21 stuks, zie `symbolen` in `/api/status`. Knoppen op de bedieningspagina onder "Plaatjes".
+- Na een eerste keer via USB: alleen het programma flashen op 0x10000 (`*.ino.bin`), dan blijven wifi en instellingen bewaard. Het `_eerste_keer_via_usb.bin` wist alles.
