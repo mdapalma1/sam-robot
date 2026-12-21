@@ -62,6 +62,12 @@ GEREEDSCHAP = [{"functionDeclarations": [
      "parameters": {"type": "OBJECT", "properties": {"naam": {"type": "STRING", "enum": [
          "hart", "laden", "denken", "vraag", "uitroep", "let_op", "bericht", "batterij", "muziek", "idee", "wifi", "zon", "regen", "klok",
          "duizelig", "zonnebril", "flits", "duim", "downloaden"]}}, "required": ["naam"]}},
+    {"name": "pc", "description": "Doe iets op de pc van de gebruiker: mail openen of doorzoeken, een map openen, een bestand zoeken, "
+                             "Netflix of Disney+ openen en een film of serie zoeken, ChatGPT of Claude openen met een vraag. "
+                             "Nooit iets versturen, verwijderen of kopen. Bij chatgpt/claude: tekst = de vraag precies zoals gedicteerd.",
+     "parameters": {"type": "OBJECT", "properties": {
+         "taak": {"type": "STRING", "enum": ["mail_openen", "mail_zoeken", "map_openen", "bestand_zoeken", "netflix", "disney", "chatgpt", "claude"]},
+         "tekst": {"type": "STRING", "description": "zoekterm, mapnaam of vraag (mag leeg)"}}, "required": ["taak"]}},
     {"name": "praat_met_dani", "description": "Begin een kort gesprekje met Dani, het kleine robotje naast je. "
                                        "Gebruik dit als iemand vraagt of jullie samen praten of kletsen. Het gesprek met de gebruiker stopt dan even.",
      "parameters": {"type": "OBJECT", "properties": {"onderwerp": {"type": "STRING", "description": "waar het over gaat (mag leeg)"}}}},

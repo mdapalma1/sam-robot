@@ -624,6 +624,14 @@ def live_actie(robot, naam, args):
     if naam == "symbool":                      # 19-12: symboolscherm (firmware 2.4)
         robot.api("symbool", n=args.get("naam", "hart"), ms=3500)
         return "ok"
+    if naam == "pc":                           # 21-12: vaste pc-taken (pc_taken.py), geen schermbediening
+        import pc_taken
+        taak, tekst = args.get("taak", ""), args.get("tekst", "")
+        print(f"  (pc-taak: {taak} {tekst!r})")
+        if taak in ("mail_zoeken", "disney") and tekst:    # die wachten op de browser: niet het gesprek ophouden
+            threading.Thread(target=lambda: print("  (pc-taak klaar:", pc_taken.doe(taak, tekst), ")"), daemon=True).start()
+            return "bezig: het venster gaat open en de zoekterm wordt ingetypt"
+        return pc_taken.doe(taak, tekst)
     if naam == "praat_met_dani":               # 21-12
         G = X.get("gesprek")
         if G:
