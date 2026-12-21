@@ -984,8 +984,12 @@ def main():
     print("Spraakmeter:", "aan (negeert ruis en muziek zonder stem)" if meter and meter.ok else "uit")
     live_was_open = False
     spraak_stukken = 0                   # hoeveel stukjes van 32 ms in deze zin echt spraak waren
+    pauze_check, pauze_tot = 0.0, 0.0
     for blok in bron:
-        if bezig.locked():
+        if time.time() - pauze_check > .5:            # 21-12: SAM en Dani praten samen (samen.py): niet luisteren
+            import samen
+            pauze_check, pauze_tot = time.time(), samen.pauze_tot()
+        if bezig.locked() or time.time() < pauze_tot:
             zin_geluid.clear(); spraak_stukken = 0
             if meter and meter.ok:
                 meter.reset()
