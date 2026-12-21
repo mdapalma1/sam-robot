@@ -62,6 +62,9 @@ GEREEDSCHAP = [{"functionDeclarations": [
      "parameters": {"type": "OBJECT", "properties": {"naam": {"type": "STRING", "enum": [
          "hart", "laden", "denken", "vraag", "uitroep", "let_op", "bericht", "batterij", "muziek", "idee", "wifi", "zon", "regen", "klok",
          "duizelig", "zonnebril", "flits", "duim", "downloaden"]}}, "required": ["naam"]}},
+    {"name": "praat_met_dani", "description": "Begin een kort gesprekje met Dani, het kleine robotje naast je. "
+                                       "Gebruik dit als iemand vraagt of jullie samen praten of kletsen. Het gesprek met de gebruiker stopt dan even.",
+     "parameters": {"type": "OBJECT", "properties": {"onderwerp": {"type": "STRING", "description": "waar het over gaat (mag leeg)"}}}},
     {"name": "gesprek_klaar", "description": "Het gesprek is klaar: de ander neemt afscheid of vraagt je stil te zijn.",
      "parameters": {"type": "OBJECT", "properties": {}}},
 ]}]

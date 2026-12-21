@@ -120,6 +120,10 @@ COMMANDO.update({
     "je bent stom": ("uitdr:verdrietig", "Ah. Dat vind ik niet leuk."), "dank je": ("uitdr:verlegen", "Graag gedaan."),
     "even stil": ("uitdr:verlegen", None), "wees stil": ("uitdr:verlegen", None), "hou je mond": ("uitdr:verlegen", None),
 })
+for _z in ("praat met dani", "praat eens met dani", "praten jullie samen", "kletsen jullie maar", "kletsen jullie eens",
+           "zeg eens wat tegen dani", "praat maar met dani", "babbel met dani"):
+    COMMANDO[_z] = ("samen:", None)         # 21-12: SAM en Dani praten met elkaar (samen.py)
+
 WEKWOORDEN_ZONDER_SAM = {"hallo", "hoi", "hallo sam", "dag sam", "goedemorgen", "goedemiddag", "goedenavond", "welterusten", "doei",
                          "hoe laat is het", "hoe gaat het", "hoe gaat het met je", "wat zie je", "wat voor weer is het",
                          "wat is het weer", "welke dag is het", "ben je er"}   # 19-12: Vosk mist "Sam" vaak; deze vragen zijn duidelijk genoeg
@@ -481,6 +485,9 @@ def voer_uit(robot, zin, stem):
         antwoord = random.choice(antwoord)
     soort, _, rest = actie.partition(":")
     nu = datetime.datetime.now()
+    if soort == "samen":
+        start_samen(robot, rest or None)
+        return
     if soort == "tijd":
         antwoord = f"Het is {nu.hour} uur {nu.minute:02d}." if nu.minute else f"Het is precies {nu.hour} uur."
     elif soort == "dag":
@@ -596,6 +603,19 @@ LIVE_ACTIES = {
 }
 
 
+def start_samen(robot, onderwerp=None, na_gesprek=False):
+    """21-12: gesprekje met Dani in een eigen draad (wacht vanzelf tot SAM klaar is met praten)."""
+    def doe():
+        import samen
+        G = X.get("gesprek")
+        if na_gesprek and G:                       # eerst het Live-gesprek met Marco netjes laten aflopen
+            t0 = time.time()
+            while (G.open or G.praat) and time.time() - t0 < 30:
+                time.sleep(.3)
+        print("  uitslag samen praten:", samen.praat_samen(robot, X["ai"], X["inst"], onderwerp, X.get("bezig")))
+    threading.Thread(target=doe, daemon=True).start()
+
+
 def live_actie(robot, naam, args):
     """18-12: gereedschap dat Gemini Live mag gebruiken (zie gesprek.py)."""
     if naam == "gezicht":
@@ -604,6 +624,12 @@ def live_actie(robot, naam, args):
     if naam == "symbool":                      # 19-12: symboolscherm (firmware 2.4)
         robot.api("symbool", n=args.get("naam", "hart"), ms=3500)
         return "ok"
+    if naam == "praat_met_dani":               # 21-12
+        G = X.get("gesprek")
+        if G:
+            G.klaar_na_beurt = True
+        start_samen(robot, args.get("onderwerp") or None, na_gesprek=True)
+        return "ok: zeg heel kort dat je even met Dani gaat praten, daarna begint het gesprekje vanzelf"
     if naam == "ga_slapen":
         robot.api("instelling", slapen=1)
         return "ok, je slaapt nu"
@@ -913,6 +939,7 @@ def main():
     rec_vrij = KaldiRecognizer(model, RATE)       # vrij luisteren (zonder woordenlijst), alleen na "zoek op YouTube"
     robot = Robot(inst["robot"])
     bezig = threading.Lock()
+    X["bezig"] = bezig                                # 21-12: samen.py houdt dit vast terwijl SAM en Dani praten
 
     def zeg_los(tekst):                 # voor timer/wekker/groeten: wacht tot SAM klaar is met praten
         with bezig:
